@@ -1,0 +1,31 @@
+version: '3'
+
+vars:
+  APP_NAME: vocabulary-board
+  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
+
+tasks:
+  dev:
+    summary: Run Wails v3 desktop app in dev mode
+    cmds:
+      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
+
+  build:
+    summary: Build frontend and compile desktop binary
+    cmds:
+      - bun run --cwd ../web build
+      - bun run sync:assets
+      - go build -o bin/{{.APP_NAME}} .
+
+  lint:
+    summary: Run Go vet and staticcheck
+    cmds:
+      - go vet ./...
+      - go tool staticcheck ./...
+
+  test:
+    summary: Run Go vet, staticcheck, and tests
+    cmds:
+      - go vet ./...
+      - go tool staticcheck ./...
+      - go test ./...

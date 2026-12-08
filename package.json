@@ -1,0 +1,27 @@
+{
+  "name": "vocabulary-board",
+  "private": true,
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:web": "turbo run dev --filter=@vocabulary-board/web",
+    "dev:desktop": "turbo run dev --filter=@vocabulary-board/desktop",
+    "build": "turbo run build",
+    "build:web": "turbo run build --filter=@vocabulary-board/web",
+    "build:desktop": "turbo run build --filter=@vocabulary-board/desktop",
+    "lint": "bun run lint:web && bun run lint:desktop",
+    "lint:web": "oxlint -c .oxlintrc.json",
+    "lint:desktop": "turbo run lint --filter=@vocabulary-board/desktop",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test"
+  },
+  "devDependencies": {
+    "oxlint": "^1.0.0",
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.0"
+  }
+}

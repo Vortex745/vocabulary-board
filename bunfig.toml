@@ -1,0 +1,13 @@
+# Bun workspace install & runtime settings
+
+[install]
+linker = "hoisted"
+auto = "fallback"
+exact = false
+peer = true
+
+[install.lockfile]
+save = true
+
+[test]
+coverage = false
