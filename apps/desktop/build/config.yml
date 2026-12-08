@@ -1,0 +1,27 @@
+version: '3'
+
+info:
+  companyName: Vocabulary Board
+  productName: Vocabulary Board
+  productIdentifier: dev.vocabularyboard.desktop
+  description: Local-first desktop prompt board with encrypted private vault
+  version: 0.1.0
+
+dev_mode:
+  root_path: .
+  log_level: warn
+  debounce: 500
+  ignore:
+    dir:
+      - .git
+      - node_modules
+      - bin
+      - frontend/dist
+    file:
+      - .DS_Store
+      - "*.db"
+      - "*.db-wal"
+      - "*.db-shm"
+  executes:
+    - cmd: bun run --cwd ../web dev
+      type: background

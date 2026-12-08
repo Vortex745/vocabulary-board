@@ -1,0 +1,14 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["@vocabulary-board/web#build"],
+      "outputs": ["bin/**"]
+    },
+    "lint": {
+      "inputs": ["**/*.go", "go.mod", "go.sum", "staticcheck.conf"],
+      "outputs": []
+    }
+  }
+}
