@@ -221,7 +221,20 @@ export function createMockBridge(): BoardBridge {
     boardMode: false,
     pinned: false,
   };
+  let windowMaximised = false;
+  let savedMaximisedBeforeBoard = false;
   const listeners = new Set<() => void>();
+  const maximisedListeners = new Set<(maximised: boolean) => void>();
+
+  const emitMaximised = (next: boolean) => {
+    if (windowMaximised === next) {
+      return;
+    }
+    windowMaximised = next;
+    for (const listener of maximisedListeners) {
+      listener(next);
+    }
+  };
 
   const nextId = (prefix: string) => {
     idSeq += 1;
@@ -695,12 +708,21 @@ export function createMockBridge(): BoardBridge {
       getState: async () => ({ ...windowState }),
       enterBoardMode: async () => {
         if (!windowState.boardMode) {
+          savedMaximisedBeforeBoard = windowMaximised;
+          emitMaximised(false);
           windowState = { boardMode: true, pinned: false };
         }
         return { ...windowState };
       },
       exitBoardMode: async () => {
-        windowState = { boardMode: false, pinned: false };
+        if (windowState.boardMode) {
+          windowState = { boardMode: false, pinned: false };
+          const restoreMaximised = savedMaximisedBeforeBoard;
+          savedMaximisedBeforeBoard = false;
+          if (restoreMaximised) {
+            emitMaximised(true);
+          }
+        }
         return { ...windowState };
       },
       setBoardPinned: async (pinned) => {
@@ -710,6 +732,14 @@ export function createMockBridge(): BoardBridge {
         windowState = { ...windowState, pinned };
         return { ...windowState };
       },
+      minimise: async () => {},
+      toggleMaximise: async () => {
+        emitMaximised(!windowMaximised);
+        return windowMaximised;
+      },
+      isMaximised: async () => windowMaximised,
+      close: async () => {},
+      syncTheme: async () => {},
     },
     subscribeVaultLocked: (handler) => {
       listeners.add(handler);
@@ -719,5 +749,11 @@ export function createMockBridge(): BoardBridge {
     },
     subscribeHotkeyConflict: () => () => {},
     subscribeToggleBoardMode: () => () => {},
+    subscribeWindowMaximised: (handler) => {
+      maximisedListeners.add(handler);
+      return () => {
+        maximisedListeners.delete(handler);
+      };
+    },
   };
 }

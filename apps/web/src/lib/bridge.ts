@@ -64,12 +64,18 @@ export interface BoardBridge {
     enterBoardMode: () => Promise<WindowState>;
     exitBoardMode: () => Promise<WindowState>;
     setBoardPinned: (pinned: boolean) => Promise<WindowState>;
+    minimise: () => Promise<void>;
+    toggleMaximise: () => Promise<boolean>;
+    isMaximised: () => Promise<boolean>;
+    close: () => Promise<void>;
+    syncTheme: (isDark: boolean) => Promise<void>;
   };
   subscribeVaultLocked: (handler: () => void) => () => void;
   subscribeHotkeyConflict: (
     handler: (payload: { hotkey: string; error: string }) => void,
   ) => () => void;
   subscribeToggleBoardMode: (handler: () => void) => () => void;
+  subscribeWindowMaximised: (handler: (maximised: boolean) => void) => () => void;
 }
 
 const SERVICE_PREFIX = "vocabulary-board/desktop/internal/service";
@@ -117,8 +123,9 @@ function normalizeError(err: unknown): Error {
 }
 
 function createWailsBridge(): BoardBridge {
+  const runtimePromise = import("@wailsio/runtime");
   const callService = async <T>(service: string, method: string, ...args: unknown[]): Promise<T> => {
-    const runtime = await import("@wailsio/runtime");
+    const runtime = await runtimePromise;
     try {
       const result = await runtime.Call.ByName(`${SERVICE_PREFIX}.${service}.${method}`, ...args);
       return result as T;
@@ -201,11 +208,36 @@ function createWailsBridge(): BoardBridge {
       exitBoardMode: () => callService<WindowState>("WindowService", "ExitBoardMode"),
       setBoardPinned: (pinned) =>
         callService<WindowState>("WindowService", "SetBoardPinned", pinned),
+      minimise: async () => {
+        const runtime = await runtimePromise;
+        await runtime.Window.Minimise();
+      },
+      toggleMaximise: async () => {
+        const runtime = await runtimePromise;
+        await runtime.Window.ToggleMaximise();
+        return runtime.Window.IsMaximised();
+      },
+      isMaximised: async () => {
+        const runtime = await runtimePromise;
+        return runtime.Window.IsMaximised();
+      },
+      close: async () => {
+        const runtime = await runtimePromise;
+        await runtime.Window.Close();
+      },
+      syncTheme: async (isDark) => {
+        const runtime = await runtimePromise;
+        if (isDark) {
+          await runtime.Window.SetBackgroundColour(21, 21, 21, 255);
+        } else {
+          await runtime.Window.SetBackgroundColour(252, 252, 252, 255);
+        }
+      },
     },
     subscribeVaultLocked: (handler) => {
       let unsubscribe: (() => void) | null = null;
       let disposed = false;
-      void import("@wailsio/runtime").then((runtime) => {
+      void runtimePromise.then((runtime) => {
         if (disposed) {
           return;
         }
@@ -221,7 +253,7 @@ function createWailsBridge(): BoardBridge {
     subscribeHotkeyConflict: (handler) => {
       let unsubscribe: (() => void) | null = null;
       let disposed = false;
-      void import("@wailsio/runtime").then((runtime) => {
+      void runtimePromise.then((runtime) => {
         if (disposed) {
           return;
         }
@@ -241,7 +273,7 @@ function createWailsBridge(): BoardBridge {
     subscribeToggleBoardMode: (handler) => {
       let unsubscribe: (() => void) | null = null;
       let disposed = false;
-      void import("@wailsio/runtime").then((runtime) => {
+      void runtimePromise.then((runtime) => {
         if (disposed) {
           return;
         }
@@ -252,6 +284,27 @@ function createWailsBridge(): BoardBridge {
       return () => {
         disposed = true;
         unsubscribe?.();
+      };
+    },
+    subscribeWindowMaximised: (handler) => {
+      const unsubscribers: Array<() => void> = [];
+      let disposed = false;
+      void runtimePromise.then((runtime) => {
+        if (disposed) {
+          return;
+        }
+        const { Common } = runtime.Events.Types;
+        unsubscribers.push(
+          runtime.Events.On(Common.WindowMaximise, () => handler(true)),
+          runtime.Events.On(Common.WindowUnMaximise, () => handler(false)),
+          runtime.Events.On(Common.WindowRestore, () => handler(false)),
+        );
+      });
+      return () => {
+        disposed = true;
+        for (const off of unsubscribers) {
+          off();
+        }
       };
     },
   };

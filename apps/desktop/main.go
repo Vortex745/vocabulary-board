@@ -12,6 +12,7 @@ import (
 
 	"vocabulary-board/desktop/internal/config"
 	"vocabulary-board/desktop/internal/crypto"
+	"vocabulary-board/desktop/internal/model"
 	"vocabulary-board/desktop/internal/repo"
 	"vocabulary-board/desktop/internal/service"
 )
@@ -75,13 +76,35 @@ func main() {
 		},
 	})
 
+	initialWinTheme := application.SystemDefault
+	initialBackground := application.NewRGB(252, 252, 252)
+	if initialSettings, loadErr := settingsSvc.Get(context.Background()); loadErr == nil {
+		switch model.ThemeMode(initialSettings.Theme) {
+		case model.ThemeDark:
+			initialWinTheme = application.Dark
+			initialBackground = application.NewRGB(21, 21, 21)
+		case model.ThemeLight:
+			initialWinTheme = application.Light
+		}
+	}
+
 	mainWindow := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:     "Vocabulary Board",
-		Width:     service.NormalDefaultWidth,
-		Height:    service.NormalDefaultHeight,
-		MinWidth:  service.NormalMinWidth,
-		MinHeight: service.NormalMinHeight,
-		URL:       "/",
+		Title:            "Vocabulary Board",
+		Width:            service.NormalDefaultWidth,
+		Height:           service.NormalDefaultHeight,
+		MinWidth:         service.NormalMinWidth,
+		MinHeight:        service.NormalMinHeight,
+		Frameless:        true,
+		BackgroundType:   application.BackgroundTypeSolid,
+		BackgroundColour: initialBackground,
+		URL:              "/",
+		Windows: application.WindowsWindow{
+			Theme:                             initialWinTheme,
+			DisableFramelessWindowDecorations: false,
+		},
+		Mac: application.MacWindow{
+			TitleBar: application.MacTitleBarHiddenInset,
+		},
 	})
 
 	host.Attach(app, mainWindow)

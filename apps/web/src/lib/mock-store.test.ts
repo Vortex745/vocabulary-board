@@ -184,6 +184,23 @@ describe("mock bridge lifecycle", () => {
 
     const unsubscribe = bridge.subscribeToggleBoardMode(() => {});
     expect(() => unsubscribe()).not.toThrow();
+
+    const maximisedEvents: boolean[] = [];
+    const unsubscribeMax = bridge.subscribeWindowMaximised((value) => {
+      maximisedEvents.push(value);
+    });
+    expect(await bridge.window.isMaximised()).toBe(false);
+    expect(await bridge.window.toggleMaximise()).toBe(true);
+    expect(await bridge.window.isMaximised()).toBe(true);
+    await bridge.window.enterBoardMode();
+    expect(await bridge.window.isMaximised()).toBe(false);
+    await bridge.window.exitBoardMode();
+    expect(await bridge.window.isMaximised()).toBe(true);
+    expect(maximisedEvents).toEqual([true, false, true]);
+    await expect(bridge.window.minimise()).resolves.toBeUndefined();
+    await expect(bridge.window.close()).resolves.toBeUndefined();
+    await expect(bridge.window.syncTheme(true)).resolves.toBeUndefined();
+    expect(() => unsubscribeMax()).not.toThrow();
   });
 
   test("starts with zero default tags and supports custom tag CRUD, cascade, and vault wipe", async () => {
