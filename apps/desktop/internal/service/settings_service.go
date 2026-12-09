@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"vocabulary-board/desktop/internal/config"
 	"vocabulary-board/desktop/internal/model"
 	"vocabulary-board/desktop/internal/repo"
@@ -40,12 +42,17 @@ func (s *SettingsService) SetStartupHotkeyError(msg string) {
 	s.hotkeyError = strings.TrimSpace(msg)
 }
 
-func (s *SettingsService) Get(ctx context.Context) (model.AppSettings, error) {
+func (s *SettingsService) Get(ctx context.Context) (out model.AppSettings, err error) {
+	ctx, end := startServiceSpan(ctx, "SettingsService.Get")
+	defer func() {
+		end(err, attribute.String("settings.theme", out.Theme), attribute.Bool("settings.hide_on_copy", out.HideOnCopy))
+	}()
+
 	dataDir := ""
 	if s.cfg != nil {
 		dataDir = s.cfg.DataDir
 	}
-	out := config.DefaultSettings(dataDir)
+	out = config.DefaultSettings(dataDir)
 
 	raw, err := s.settings.GetAll(ctx)
 	if err != nil {
@@ -69,13 +76,24 @@ func (s *SettingsService) Get(ctx context.Context) (model.AppSettings, error) {
 	return out, nil
 }
 
-func (s *SettingsService) Update(ctx context.Context, patch model.AppSettingsPatch) (model.AppSettings, error) {
+func (s *SettingsService) Update(ctx context.Context, patch model.AppSettingsPatch) (next model.AppSettings, err error) {
+	ctx, end := startServiceSpan(
+		ctx,
+		"SettingsService.Update",
+		attribute.Bool("patch.theme", patch.Theme != nil),
+		attribute.Bool("patch.hotkey", patch.GlobalHotkey != nil),
+		attribute.Bool("patch.hide_on_copy", patch.HideOnCopy != nil),
+	)
+	defer func() {
+		end(err, attribute.String("settings.theme", next.Theme), attribute.Bool("settings.hide_on_copy", next.HideOnCopy))
+	}()
+
 	current, err := s.Get(ctx)
 	if err != nil {
 		return model.AppSettings{}, err
 	}
 
-	next := current
+	next = current
 	updates := map[string]string{}
 
 	if patch.Theme != nil {
@@ -124,7 +142,10 @@ func (s *SettingsService) Update(ctx context.Context, patch model.AppSettingsPat
 	return next, nil
 }
 
-func (s *SettingsService) OpenDataDir(_ context.Context) error {
+func (s *SettingsService) OpenDataDir(ctx context.Context) (err error) {
+	_, end := startServiceSpan(ctx, "SettingsService.OpenDataDir")
+	defer func() { end(err) }()
+
 	if s.cfg == nil || strings.TrimSpace(s.cfg.DataDir) == "" {
 		return fmt.Errorf("%w: dataDir is not configured", model.ErrValidation)
 	}

@@ -7,6 +7,10 @@ type DesktopHost interface {
 	HideWindow()
 	HideWindowAfterCopy()
 	ShowWindow()
+	EmitToggleBoardMode()
+	HideTrayMenu()
+	QuitApp()
+	SyncTheme(isDark bool)
 	UpdateHotkey(oldHotkey, newHotkey string) error
 	OpenDir(dir string) error
 	NotifyVaultLocked()
@@ -22,6 +26,10 @@ func (NoopDesktopHost) SetClipboardText(string) error       { return nil }
 func (NoopDesktopHost) HideWindow()                         {}
 func (NoopDesktopHost) HideWindowAfterCopy()                {}
 func (NoopDesktopHost) ShowWindow()                         {}
+func (NoopDesktopHost) EmitToggleBoardMode()                {}
+func (NoopDesktopHost) HideTrayMenu()                       {}
+func (NoopDesktopHost) QuitApp()                            {}
+func (NoopDesktopHost) SyncTheme(bool)                      {}
 func (NoopDesktopHost) UpdateHotkey(string, string) error   { return nil }
 func (NoopDesktopHost) OpenDir(string) error                { return nil }
 func (NoopDesktopHost) NotifyVaultLocked()                  {}

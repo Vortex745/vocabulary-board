@@ -22,6 +22,10 @@ type spyDesktopHost struct {
 	hideCount          int
 	hideAfterCopyCount int
 	showCount          int
+	toggleBoardCount   int
+	hideTrayCount      int
+	quitCount          int
+	syncedThemes       []bool
 	hotkeyCalls        [][2]string
 	hotkeyErr          error
 	openedDirs         []string
@@ -80,6 +84,22 @@ func (s *spyDesktopHost) HideWindowAfterCopy() {
 
 func (s *spyDesktopHost) ShowWindow() {
 	s.showCount++
+}
+
+func (s *spyDesktopHost) EmitToggleBoardMode() {
+	s.toggleBoardCount++
+}
+
+func (s *spyDesktopHost) HideTrayMenu() {
+	s.hideTrayCount++
+}
+
+func (s *spyDesktopHost) QuitApp() {
+	s.quitCount++
+}
+
+func (s *spyDesktopHost) SyncTheme(isDark bool) {
+	s.syncedThemes = append(s.syncedThemes, isDark)
 }
 
 func (s *spyDesktopHost) UpdateHotkey(oldHotkey, newHotkey string) error {

@@ -5,7 +5,7 @@
   "scripts": {
     "sync:assets": "bun -e \"import { cpSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs'; rmSync('frontend/dist', { recursive: true, force: true }); mkdirSync('frontend/dist', { recursive: true }); writeFileSync('frontend/dist/.gitkeep', ''); if (existsSync('../web/dist')) { cpSync('../web/dist', 'frontend/dist', { recursive: true }); }\"",
     "dev": "wails3 dev -config ./build/config.yml",
-    "build": "bun run sync:assets && go build -o bin/ .",
+    "build": "bun run sync:assets && go build -tags production -trimpath -ldflags=\"-w -s -H windowsgui\" -o \"bin/Vocabulary Board.exe\" .",
     "lint": "go vet ./... && go tool staticcheck ./...",
     "typecheck": "go vet ./...",
     "test": "go test ./..."

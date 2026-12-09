@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"vocabulary-board/desktop/internal/crypto"
 	"vocabulary-board/desktop/internal/model"
 	"vocabulary-board/desktop/internal/repo"
@@ -41,7 +43,21 @@ func NewPromptService(
 	}
 }
 
-func (s *PromptService) List(ctx context.Context, filter model.PromptFilter, vaultToken string) ([]model.Prompt, error) {
+func (s *PromptService) List(ctx context.Context, filter model.PromptFilter, vaultToken string) (result []model.Prompt, err error) {
+	ctx, end := startServiceSpan(
+		ctx,
+		"PromptService.List",
+		attribute.String("space", string(filter.Space)),
+		attribute.String("sort_by", string(filter.SortBy)),
+		attribute.Bool("filter.only_in_board", filter.OnlyInBoard),
+		attribute.Bool("filter.only_trash", filter.OnlyTrash),
+		attribute.Bool("filter.has_query", strings.TrimSpace(filter.Query) != ""),
+		attribute.Bool("filter.has_tag", strings.TrimSpace(filter.Tag) != ""),
+	)
+	defer func() {
+		end(err, attribute.Int("result.count", len(result)))
+	}()
+
 	if err := validateSpaceKind(filter.Space); err != nil {
 		return nil, err
 	}
@@ -91,7 +107,17 @@ func (s *PromptService) List(ctx context.Context, filter model.PromptFilter, vau
 	return out, nil
 }
 
-func (s *PromptService) Create(ctx context.Context, input model.CreatePromptInput, vaultToken string) (model.Prompt, error) {
+func (s *PromptService) Create(ctx context.Context, input model.CreatePromptInput, vaultToken string) (created model.Prompt, err error) {
+	ctx, end := startServiceSpan(
+		ctx,
+		"PromptService.Create",
+		attribute.String("space", string(input.Space)),
+		attribute.Bool("prompt.in_board", input.InBoard),
+		attribute.Bool("prompt.has_category", input.CategoryID != nil && strings.TrimSpace(*input.CategoryID) != ""),
+		attribute.Int("prompt.tag_count", len(input.Tags)),
+	)
+	defer func() { end(err) }()
+
 	if err := validateSpaceKind(input.Space); err != nil {
 		return model.Prompt{}, err
 	}
@@ -190,7 +216,21 @@ func (s *PromptService) Create(ctx context.Context, input model.CreatePromptInpu
 	return out, nil
 }
 
-func (s *PromptService) Update(ctx context.Context, id string, input model.UpdatePromptInput, vaultToken string) (model.Prompt, error) {
+func (s *PromptService) Update(ctx context.Context, id string, input model.UpdatePromptInput, vaultToken string) (updated model.Prompt, err error) {
+	ctx, end := startServiceSpan(
+		ctx,
+		"PromptService.Update",
+		attribute.Bool("prompt.in_board", input.InBoard),
+		attribute.Int("prompt.tag_count", len(input.Tags)),
+	)
+	defer func() {
+		if updated.Space != "" {
+			end(err, attribute.String("space", string(updated.Space)))
+		} else {
+			end(err)
+		}
+	}()
+
 	existing, err := s.getPromptByID(ctx, id)
 	if err != nil {
 		return model.Prompt{}, err
@@ -273,7 +313,16 @@ func (s *PromptService) Update(ctx context.Context, id string, input model.Updat
 	return out, nil
 }
 
-func (s *PromptService) ToggleBoard(ctx context.Context, id string, vaultToken string) (model.Prompt, error) {
+func (s *PromptService) ToggleBoard(ctx context.Context, id string, vaultToken string) (updated model.Prompt, err error) {
+	ctx, end := startServiceSpan(ctx, "PromptService.ToggleBoard")
+	defer func() {
+		if updated.Space != "" {
+			end(err, attribute.String("space", string(updated.Space)), attribute.Bool("prompt.in_board", updated.InBoard))
+		} else {
+			end(err)
+		}
+	}()
+
 	existing, err := s.getPromptByID(ctx, id)
 	if err != nil {
 		return model.Prompt{}, err
@@ -317,7 +366,20 @@ func (s *PromptService) ToggleBoard(ctx context.Context, id string, vaultToken s
 	return out, nil
 }
 
-func (s *PromptService) RecordCopy(ctx context.Context, id string, renderedText string, vaultToken string) (model.Prompt, error) {
+func (s *PromptService) RecordCopy(ctx context.Context, id string, renderedText string, vaultToken string) (copied model.Prompt, err error) {
+	ctx, end := startServiceSpan(
+		ctx,
+		"PromptService.RecordCopy",
+		attribute.Bool("copy.rendered", renderedText != ""),
+	)
+	defer func() {
+		if copied.Space != "" {
+			end(err, attribute.String("space", string(copied.Space)), attribute.Int("prompt.copy_count", copied.CopyCount))
+		} else {
+			end(err)
+		}
+	}()
+
 	existing, err := s.getPromptByID(ctx, id)
 	if err != nil {
 		return model.Prompt{}, err
@@ -392,11 +454,22 @@ func (s *PromptService) applyCopySideEffects(ctx context.Context, id string, tex
 	return nil
 }
 
-func (s *PromptService) SoftDelete(ctx context.Context, id string, vaultToken string) error {
+func (s *PromptService) SoftDelete(ctx context.Context, id string, vaultToken string) (err error) {
+	ctx, end := startServiceSpan(ctx, "PromptService.SoftDelete")
+	var space model.SpaceKind
+	defer func() {
+		if space != "" {
+			end(err, attribute.String("space", string(space)))
+		} else {
+			end(err)
+		}
+	}()
+
 	existing, err := s.getPromptByID(ctx, id)
 	if err != nil {
 		return err
 	}
+	space = existing.Space
 	if existing.Space == model.SpaceVault {
 		if err := requireSessionToken(s.session, vaultToken); err != nil {
 			return err
@@ -408,11 +481,22 @@ func (s *PromptService) SoftDelete(ctx context.Context, id string, vaultToken st
 	return s.prompts.SoftDelete(ctx, id, repo.NowRFC3339())
 }
 
-func (s *PromptService) Restore(ctx context.Context, id string, vaultToken string) error {
+func (s *PromptService) Restore(ctx context.Context, id string, vaultToken string) (err error) {
+	ctx, end := startServiceSpan(ctx, "PromptService.Restore")
+	var space model.SpaceKind
+	defer func() {
+		if space != "" {
+			end(err, attribute.String("space", string(space)))
+		} else {
+			end(err)
+		}
+	}()
+
 	existing, err := s.getPromptByID(ctx, id)
 	if err != nil {
 		return err
 	}
+	space = existing.Space
 	if existing.Space == model.SpaceVault {
 		if err := requireSessionToken(s.session, vaultToken); err != nil {
 			return err
@@ -424,11 +508,22 @@ func (s *PromptService) Restore(ctx context.Context, id string, vaultToken strin
 	return s.prompts.Restore(ctx, id, repo.NowRFC3339())
 }
 
-func (s *PromptService) PermanentDelete(ctx context.Context, id string, vaultToken string) error {
+func (s *PromptService) PermanentDelete(ctx context.Context, id string, vaultToken string) (err error) {
+	ctx, end := startServiceSpan(ctx, "PromptService.PermanentDelete")
+	var space model.SpaceKind
+	defer func() {
+		if space != "" {
+			end(err, attribute.String("space", string(space)))
+		} else {
+			end(err)
+		}
+	}()
+
 	existing, err := s.getPromptByID(ctx, id)
 	if err != nil {
 		return err
 	}
+	space = existing.Space
 	if existing.Space == model.SpaceVault {
 		if err := requireSessionToken(s.session, vaultToken); err != nil {
 			return err
@@ -440,7 +535,10 @@ func (s *PromptService) PermanentDelete(ctx context.Context, id string, vaultTok
 	return s.prompts.PermanentDelete(ctx, id)
 }
 
-func (s *PromptService) EmptyTrash(ctx context.Context, space model.SpaceKind, vaultToken string) error {
+func (s *PromptService) EmptyTrash(ctx context.Context, space model.SpaceKind, vaultToken string) (err error) {
+	ctx, end := startServiceSpan(ctx, "PromptService.EmptyTrash", attribute.String("space", string(space)))
+	defer func() { end(err) }()
+
 	if err := validateSpaceKind(space); err != nil {
 		return err
 	}
@@ -458,7 +556,14 @@ func (s *PromptService) MoveSpace(
 	targetSpace model.SpaceKind,
 	targetCategoryID *string,
 	vaultToken string,
-) (model.Prompt, error) {
+) (moved model.Prompt, err error) {
+	ctx, end := startServiceSpan(
+		ctx,
+		"PromptService.MoveSpace",
+		attribute.String("target_space", string(targetSpace)),
+	)
+	defer func() { end(err) }()
+
 	if err := validateSpaceKind(targetSpace); err != nil {
 		return model.Prompt{}, err
 	}

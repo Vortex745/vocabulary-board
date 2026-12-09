@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"vocabulary-board/desktop/internal/crypto"
 	"vocabulary-board/desktop/internal/model"
 	"vocabulary-board/desktop/internal/repo"
@@ -24,7 +26,12 @@ func NewTagService(tags *repo.TagRepo, prompts *repo.PromptRepo, session *crypto
 	}
 }
 
-func (s *TagService) List(ctx context.Context, space model.SpaceKind, vaultToken string) ([]model.Tag, error) {
+func (s *TagService) List(ctx context.Context, space model.SpaceKind, vaultToken string) (result []model.Tag, err error) {
+	ctx, end := startServiceSpan(ctx, "TagService.List", attribute.String("space", string(space)))
+	defer func() {
+		end(err, attribute.Int("result.count", len(result)))
+	}()
+
 	if err := validateSpaceKind(space); err != nil {
 		return nil, err
 	}
@@ -63,7 +70,10 @@ func (s *TagService) List(ctx context.Context, space model.SpaceKind, vaultToken
 	return out, nil
 }
 
-func (s *TagService) Create(ctx context.Context, space model.SpaceKind, name string, vaultToken string) (model.Tag, error) {
+func (s *TagService) Create(ctx context.Context, space model.SpaceKind, name string, vaultToken string) (createdTag model.Tag, err error) {
+	ctx, end := startServiceSpan(ctx, "TagService.Create", attribute.String("space", string(space)))
+	defer func() { end(err) }()
+
 	if err := validateSpaceKind(space); err != nil {
 		return model.Tag{}, err
 	}
@@ -151,7 +161,16 @@ func (s *TagService) createTagRow(
 	return row.Tag, nil
 }
 
-func (s *TagService) Rename(ctx context.Context, id string, newName string, vaultToken string) (model.Tag, error) {
+func (s *TagService) Rename(ctx context.Context, id string, newName string, vaultToken string) (renamedTag model.Tag, err error) {
+	ctx, end := startServiceSpan(ctx, "TagService.Rename")
+	defer func() {
+		if renamedTag.Space != "" {
+			end(err, attribute.String("space", string(renamedTag.Space)))
+		} else {
+			end(err)
+		}
+	}()
+
 	if strings.TrimSpace(id) == "" {
 		return model.Tag{}, fmt.Errorf("%w: tag id is required", model.ErrValidation)
 	}
@@ -245,7 +264,17 @@ func (s *TagService) Rename(ctx context.Context, id string, newName string, vaul
 	return updated, nil
 }
 
-func (s *TagService) Delete(ctx context.Context, id string, vaultToken string) error {
+func (s *TagService) Delete(ctx context.Context, id string, vaultToken string) (err error) {
+	ctx, end := startServiceSpan(ctx, "TagService.Delete")
+	var space model.SpaceKind
+	defer func() {
+		if space != "" {
+			end(err, attribute.String("space", string(space)))
+		} else {
+			end(err)
+		}
+	}()
+
 	if strings.TrimSpace(id) == "" {
 		return fmt.Errorf("%w: tag id is required", model.ErrValidation)
 	}
@@ -254,6 +283,7 @@ func (s *TagService) Delete(ctx context.Context, id string, vaultToken string) e
 	if err != nil {
 		return err
 	}
+	space = existing.Space
 
 	if existing.Space == model.SpacePublic {
 		return s.tags.DeletePublicWithPrompts(ctx, id, existing.Name, repo.NowRFC3339())

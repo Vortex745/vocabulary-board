@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"vocabulary-board/desktop/internal/crypto"
 	"vocabulary-board/desktop/internal/model"
 	"vocabulary-board/desktop/internal/repo"
@@ -22,7 +24,12 @@ func NewCategoryService(categories *repo.CategoryRepo, session *crypto.VaultSess
 	}
 }
 
-func (s *CategoryService) List(ctx context.Context, space model.SpaceKind, vaultToken string) ([]model.Category, error) {
+func (s *CategoryService) List(ctx context.Context, space model.SpaceKind, vaultToken string) (result []model.Category, err error) {
+	ctx, end := startServiceSpan(ctx, "CategoryService.List", attribute.String("space", string(space)))
+	defer func() {
+		end(err, attribute.Int("result.count", len(result)))
+	}()
+
 	if err := validateSpaceKind(space); err != nil {
 		return nil, err
 	}
@@ -61,7 +68,10 @@ func (s *CategoryService) List(ctx context.Context, space model.SpaceKind, vault
 	return out, nil
 }
 
-func (s *CategoryService) Create(ctx context.Context, space model.SpaceKind, name string, vaultToken string) (model.Category, error) {
+func (s *CategoryService) Create(ctx context.Context, space model.SpaceKind, name string, vaultToken string) (created model.Category, err error) {
+	ctx, end := startServiceSpan(ctx, "CategoryService.Create", attribute.String("space", string(space)))
+	defer func() { end(err) }()
+
 	if err := validateSpaceKind(space); err != nil {
 		return model.Category{}, err
 	}
@@ -75,7 +85,7 @@ func (s *CategoryService) Create(ctx context.Context, space model.SpaceKind, nam
 		return s.createCategoryRow(ctx, space, trimmed, trimmed, nil)
 	}
 
-	var created model.Category
+	var catOut model.Category
 	if err := requireSessionWithDEK(s.session, vaultToken, func(dek []byte) error {
 		cipherName, nonce, err := crypto.SealStringBase64(dek, trimmed)
 		if err != nil {
@@ -85,12 +95,12 @@ func (s *CategoryService) Create(ctx context.Context, space model.SpaceKind, nam
 		if err != nil {
 			return err
 		}
-		created = cat
+		catOut = cat
 		return nil
 	}); err != nil {
 		return model.Category{}, err
 	}
-	return created, nil
+	return catOut, nil
 }
 
 func (s *CategoryService) createCategoryRow(
@@ -129,7 +139,16 @@ func (s *CategoryService) createCategoryRow(
 	return row.Category, nil
 }
 
-func (s *CategoryService) Rename(ctx context.Context, id string, newName string, vaultToken string) (model.Category, error) {
+func (s *CategoryService) Rename(ctx context.Context, id string, newName string, vaultToken string) (renamed model.Category, err error) {
+	ctx, end := startServiceSpan(ctx, "CategoryService.Rename")
+	defer func() {
+		if renamed.Space != "" {
+			end(err, attribute.String("space", string(renamed.Space)))
+		} else {
+			end(err)
+		}
+	}()
+
 	if strings.TrimSpace(id) == "" {
 		return model.Category{}, fmt.Errorf("%w: category id is required", model.ErrValidation)
 	}
@@ -171,7 +190,15 @@ func (s *CategoryService) Rename(ctx context.Context, id string, newName string,
 	return existing.Category, nil
 }
 
-func (s *CategoryService) Reorder(ctx context.Context, space model.SpaceKind, orderedIDs []string, vaultToken string) error {
+func (s *CategoryService) Reorder(ctx context.Context, space model.SpaceKind, orderedIDs []string, vaultToken string) (err error) {
+	ctx, end := startServiceSpan(
+		ctx,
+		"CategoryService.Reorder",
+		attribute.String("space", string(space)),
+		attribute.Int("item.count", len(orderedIDs)),
+	)
+	defer func() { end(err) }()
+
 	if err := validateSpaceKind(space); err != nil {
 		return err
 	}
@@ -210,7 +237,17 @@ func (s *CategoryService) Reorder(ctx context.Context, space model.SpaceKind, or
 	return s.categories.Reorder(ctx, space, orderedIDs, repo.NowRFC3339())
 }
 
-func (s *CategoryService) Delete(ctx context.Context, id string, vaultToken string) error {
+func (s *CategoryService) Delete(ctx context.Context, id string, vaultToken string) (err error) {
+	ctx, end := startServiceSpan(ctx, "CategoryService.Delete")
+	var space model.SpaceKind
+	defer func() {
+		if space != "" {
+			end(err, attribute.String("space", string(space)))
+		} else {
+			end(err)
+		}
+	}()
+
 	if strings.TrimSpace(id) == "" {
 		return fmt.Errorf("%w: category id is required", model.ErrValidation)
 	}
@@ -219,6 +256,7 @@ func (s *CategoryService) Delete(ctx context.Context, id string, vaultToken stri
 	if err != nil {
 		return err
 	}
+	space = existing.Space
 	if existing.Space == model.SpaceVault {
 		if err := requireSessionToken(s.session, vaultToken); err != nil {
 			return err

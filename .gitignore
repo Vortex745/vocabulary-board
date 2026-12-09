@@ -17,6 +17,7 @@ apps/desktop/frontend/dist/*
 
 # Go binaries & test coverage
 *.exe
+*.syso
 *.exe~
 *.dll
 *.so
