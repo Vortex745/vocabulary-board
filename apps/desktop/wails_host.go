@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -9,11 +10,14 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"go.opentelemetry.io/otel/attribute"
 
 	"vocabulary-board/desktop/internal/model"
 	"vocabulary-board/desktop/internal/service"
+	"vocabulary-board/desktop/internal/telemetry"
 )
 
 var _ service.DesktopHost = (*wailsHost)(nil)
@@ -58,12 +62,23 @@ func (o wailsWindowOps) Hide() {
 	o.win.Hide()
 }
 
+const (
+	trayMenuWidth           = 232
+	trayMenuHeight          = 208
+	trayMenuOffset          = 8
+	trayToggleDebounceDelay = 220 * time.Millisecond
+)
+
 type wailsHost struct {
-	mu           sync.Mutex
-	app          *application.App
-	win          *application.WebviewWindow
-	activeHotkey string
-	windowCtrl   *service.WindowController
+	mu               sync.Mutex
+	app              *application.App
+	win              *application.WebviewWindow
+	tray             *application.SystemTray
+	trayWin          *application.WebviewWindow
+	quitFn           func()
+	lastTrayHiddenAt time.Time
+	activeHotkey     string
+	windowCtrl       *service.WindowController
 }
 
 func newWailsHost() *wailsHost {
@@ -87,6 +102,14 @@ func (h *wailsHost) Attach(app *application.App, win *application.WebviewWindow)
 	defer h.mu.Unlock()
 	h.app = app
 	h.win = win
+}
+
+func (h *wailsHost) AttachTray(tray *application.SystemTray, trayWin *application.WebviewWindow, quitFn func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.tray = tray
+	h.trayWin = trayWin
+	h.quitFn = quitFn
 }
 
 func (h *wailsHost) SetClipboardText(text string) error {
@@ -132,6 +155,7 @@ func (h *wailsHost) SetBoardPinned(pinned bool) model.WindowState {
 }
 
 func (h *wailsHost) EmitToggleBoardMode() {
+	h.HideTrayMenu()
 	h.ShowWindow()
 	h.mu.Lock()
 	app := h.app
@@ -141,7 +165,85 @@ func (h *wailsHost) EmitToggleBoardMode() {
 	}
 }
 
+func (h *wailsHost) HideTrayMenu() {
+	h.mu.Lock()
+	trayWin := h.trayWin
+	h.mu.Unlock()
+	if trayWin == nil {
+		return
+	}
+	wasVisible := trayWin.IsVisible()
+	if wasVisible {
+		trayWin.Hide()
+	}
+	h.mu.Lock()
+	if wasVisible {
+		h.lastTrayHiddenAt = time.Now()
+	}
+	h.mu.Unlock()
+}
+
+func (h *wailsHost) ToggleTrayMenu() {
+	_, end := telemetry.StartSpan(context.Background(), "tray.toggle_menu", nil)
+	h.mu.Lock()
+	app := h.app
+	tray := h.tray
+	trayWin := h.trayWin
+	recentlyHidden := !h.lastTrayHiddenAt.IsZero() && time.Since(h.lastTrayHiddenAt) < trayToggleDebounceDelay
+	h.mu.Unlock()
+	if trayWin == nil {
+		end(nil, attribute.String("action", "unavailable"))
+		return
+	}
+	if trayWin.IsVisible() {
+		h.HideTrayMenu()
+		end(nil, attribute.String("action", "close"))
+		return
+	}
+	if recentlyHidden {
+		end(nil, attribute.String("action", "debounced"))
+		return
+	}
+	positionTrayMenuWindow(app, tray, trayWin, trayMenuOffset)
+	if app != nil && app.Event != nil {
+		app.Event.Emit("tray:refresh")
+	}
+	trayWin.Show()
+	trayWin.Focus()
+	end(nil, attribute.String("action", "open"))
+}
+
+func (h *wailsHost) QuitApp() {
+	h.mu.Lock()
+	quitFn := h.quitFn
+	app := h.app
+	h.mu.Unlock()
+	if quitFn != nil {
+		quitFn()
+		return
+	}
+	if app != nil {
+		app.Quit()
+	}
+}
+
+func (h *wailsHost) SyncTheme(isDark bool) {
+	h.mu.Lock()
+	app := h.app
+	trayWin := h.trayWin
+	h.mu.Unlock()
+	if trayWin != nil {
+		trayWin.SetBackgroundColour(backgroundColourForDark(isDark))
+	}
+	if app != nil && app.Event != nil {
+		app.Event.Emit("theme:changed", map[string]bool{
+			"isDark": isDark,
+		})
+	}
+}
+
 func (h *wailsHost) ShowWindow() {
+	h.HideTrayMenu()
 	h.mu.Lock()
 	win := h.win
 	h.mu.Unlock()
@@ -154,22 +256,29 @@ func (h *wailsHost) ShowWindow() {
 }
 
 func (h *wailsHost) ToggleWindow() {
+	_, end := telemetry.StartSpan(context.Background(), "hotkey.toggle_window", nil)
 	h.mu.Lock()
 	win := h.win
 	h.mu.Unlock()
 	if win == nil {
+		end(nil, attribute.String("action", "unavailable"))
 		return
 	}
 	if win.IsVisible() && win.IsFocused() {
 		win.Hide()
+		end(nil, attribute.String("action", "hide"))
 		return
 	}
 	win.Restore()
 	win.Show()
 	win.Focus()
+	end(nil, attribute.String("action", "show"))
 }
 
-func (h *wailsHost) UpdateHotkey(oldHotkey, newHotkey string) error {
+func (h *wailsHost) UpdateHotkey(oldHotkey, newHotkey string) (err error) {
+	_, end := telemetry.StartSpan(context.Background(), "hotkey.update", nil)
+	defer func() { end(err) }()
+
 	trimmedNew := strings.TrimSpace(newHotkey)
 	if trimmedNew == "" {
 		return errors.New("global hotkey cannot be empty")
@@ -214,7 +323,10 @@ func (h *wailsHost) UpdateHotkey(oldHotkey, newHotkey string) error {
 	return nil
 }
 
-func (h *wailsHost) OpenDir(dir string) error {
+func (h *wailsHost) OpenDir(dir string) (err error) {
+	_, end := telemetry.StartSpan(context.Background(), "host.open_dir", nil, attribute.String("os", runtime.GOOS))
+	defer func() { end(err) }()
+
 	cleanDir := filepath.Clean(strings.TrimSpace(dir))
 	if cleanDir == "" {
 		return errors.New("data directory path is empty")

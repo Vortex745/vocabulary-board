@@ -447,4 +447,44 @@ func TestWindowServiceDelegation(t *testing.T) {
 	if st := headlessSvc.ExitBoardMode(ctx); st != (model.WindowState{}) {
 		t.Fatalf("expected zero state on NoopDesktopHost ExitBoardMode, got %+v", st)
 	}
+	headlessSvc.ShowMainWindow(ctx)
+	headlessSvc.ToggleBoardModeFromTray(ctx)
+	headlessSvc.HideTrayMenu(ctx)
+	headlessSvc.QuitApp(ctx)
+	headlessSvc.SyncTheme(ctx, true)
+}
+
+func TestWindowServiceTrayActionsAndThemeSync(t *testing.T) {
+	ctx := t.Context()
+	host := &spyDesktopHost{}
+	svc := service.NewWindowService(host)
+
+	svc.ShowMainWindow(ctx)
+	if host.hideTrayCount != 1 || host.showCount != 1 {
+		t.Fatalf("expected ShowMainWindow to hide tray and show main window, got hideTray=%d show=%d",
+			host.hideTrayCount, host.showCount)
+	}
+
+	svc.ToggleBoardModeFromTray(ctx)
+	if host.hideTrayCount != 2 || host.toggleBoardCount != 1 {
+		t.Fatalf("expected ToggleBoardModeFromTray to hide tray and emit toggle, got hideTray=%d toggle=%d",
+			host.hideTrayCount, host.toggleBoardCount)
+	}
+
+	svc.HideTrayMenu(ctx)
+	if host.hideTrayCount != 3 {
+		t.Fatalf("expected HideTrayMenu count=3, got %d", host.hideTrayCount)
+	}
+
+	svc.SyncTheme(ctx, true)
+	svc.SyncTheme(ctx, false)
+	if !slices.Equal(host.syncedThemes, []bool{true, false}) {
+		t.Fatalf("expected syncedThemes=[true false], got %v", host.syncedThemes)
+	}
+
+	svc.QuitApp(ctx)
+	if host.hideTrayCount != 4 || host.quitCount != 1 {
+		t.Fatalf("expected QuitApp to hide tray and quit, got hideTray=%d quit=%d",
+			host.hideTrayCount, host.quitCount)
+	}
 }

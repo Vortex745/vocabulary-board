@@ -69,6 +69,10 @@ export interface BoardBridge {
     isMaximised: () => Promise<boolean>;
     close: () => Promise<void>;
     syncTheme: (isDark: boolean) => Promise<void>;
+    showMain: () => Promise<void>;
+    toggleBoardModeFromTray: () => Promise<void>;
+    hideTrayMenu: () => Promise<void>;
+    quitApp: () => Promise<void>;
   };
   subscribeVaultLocked: (handler: () => void) => () => void;
   subscribeHotkeyConflict: (
@@ -76,6 +80,8 @@ export interface BoardBridge {
   ) => () => void;
   subscribeToggleBoardMode: (handler: () => void) => () => void;
   subscribeWindowMaximised: (handler: (maximised: boolean) => void) => () => void;
+  subscribeTrayRefresh: (handler: () => void) => () => void;
+  subscribeThemeChanged: (handler: (isDark: boolean) => void) => () => void;
 }
 
 const SERVICE_PREFIX = "vocabulary-board/desktop/internal/service";
@@ -227,12 +233,18 @@ function createWailsBridge(): BoardBridge {
       },
       syncTheme: async (isDark) => {
         const runtime = await runtimePromise;
-        if (isDark) {
-          await runtime.Window.SetBackgroundColour(21, 21, 21, 255);
-        } else {
-          await runtime.Window.SetBackgroundColour(252, 252, 252, 255);
-        }
+        await Promise.all([
+          isDark
+            ? runtime.Window.SetBackgroundColour(21, 21, 21, 255)
+            : runtime.Window.SetBackgroundColour(252, 252, 252, 255),
+          callService<void>("WindowService", "SyncTheme", isDark),
+        ]);
       },
+      showMain: () => callService<void>("WindowService", "ShowMainWindow"),
+      toggleBoardModeFromTray: () =>
+        callService<void>("WindowService", "ToggleBoardModeFromTray"),
+      hideTrayMenu: () => callService<void>("WindowService", "HideTrayMenu"),
+      quitApp: () => callService<void>("WindowService", "QuitApp"),
     },
     subscribeVaultLocked: (handler) => {
       let unsubscribe: (() => void) | null = null;
@@ -305,6 +317,41 @@ function createWailsBridge(): BoardBridge {
         for (const off of unsubscribers) {
           off();
         }
+      };
+    },
+    subscribeTrayRefresh: (handler) => {
+      let unsubscribe: (() => void) | null = null;
+      let disposed = false;
+      void runtimePromise.then((runtime) => {
+        if (disposed) {
+          return;
+        }
+        unsubscribe = runtime.Events.On("tray:refresh", () => {
+          handler();
+        });
+      });
+      return () => {
+        disposed = true;
+        unsubscribe?.();
+      };
+    },
+    subscribeThemeChanged: (handler) => {
+      let unsubscribe: (() => void) | null = null;
+      let disposed = false;
+      void runtimePromise.then((runtime) => {
+        if (disposed) {
+          return;
+        }
+        unsubscribe = runtime.Events.On("theme:changed", (event) => {
+          const data = event?.data as { isDark?: boolean } | undefined;
+          if (typeof data?.isDark === "boolean") {
+            handler(data.isDark);
+          }
+        });
+      });
+      return () => {
+        disposed = true;
+        unsubscribe?.();
       };
     },
   };

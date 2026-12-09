@@ -34,6 +34,7 @@ import {
 import { FileText, Plus, Search, Trash } from "kubai-icons-react/line";
 import { CompactBoardView } from "./features/board/CompactBoardView";
 import { SidebarNav } from "./features/categories/SidebarNav";
+import { TrayMenuView } from "./features/tray/TrayMenuView";
 import {
   ConfirmDeleteModal,
   MoveSpaceModal,
@@ -1528,7 +1529,22 @@ function AppWorkspace() {
   );
 }
 
+function isTrayMenuViewRoute(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  return new URLSearchParams(window.location.search).get("view") === "tray-menu";
+}
+
 export function App() {
+  if (isTrayMenuViewRoute()) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <TrayMenuView />
+      </MotionConfig>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <ToastStackProvider duration={3600} limit={4}>

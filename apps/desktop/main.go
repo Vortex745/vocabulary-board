@@ -4,17 +4,20 @@ import (
 	"context"
 	"embed"
 	"log"
+	"log/slog"
 	"sync/atomic"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
-	"github.com/wailsapp/wails/v3/pkg/icons"
+	"go.opentelemetry.io/otel/attribute"
 
 	"vocabulary-board/desktop/internal/config"
 	"vocabulary-board/desktop/internal/crypto"
 	"vocabulary-board/desktop/internal/model"
 	"vocabulary-board/desktop/internal/repo"
 	"vocabulary-board/desktop/internal/service"
+	"vocabulary-board/desktop/internal/telemetry"
 )
 
 //go:embed all:frontend/dist
@@ -26,8 +29,38 @@ func main() {
 		log.Fatalf("resolve config: %v", err)
 	}
 
+	tel, telErr := telemetry.Init(context.Background(), telemetry.Options{
+		Enabled:        cfg.OTelEnabled,
+		LogDir:         cfg.LogDir,
+		ServiceName:    "vocabulary-board",
+		ServiceVersion: "0.1.0",
+	})
+	if telErr != nil {
+		log.Printf("init telemetry: %v", telErr)
+	} else {
+		slog.SetDefault(tel.Logger())
+		defer func() {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			_ = tel.Shutdown(shutdownCtx)
+		}()
+	}
+
+	startupCtx, endStartup := telemetry.StartSpan(
+		context.Background(),
+		"app.startup",
+		nil,
+		attribute.Bool("otel.enabled", tel != nil && tel.Enabled()),
+	)
+
 	store, err := repo.Open(cfg.DBPath)
 	if err != nil {
+		endStartup(err)
+		if tel != nil {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+			_ = tel.Shutdown(shutdownCtx)
+			cancel()
+		}
 		log.Fatalf("open sqlite store: %v", err)
 	}
 	defer func() {
@@ -38,6 +71,12 @@ func main() {
 
 	session, err := crypto.NewVaultSession()
 	if err != nil {
+		endStartup(err)
+		if tel != nil {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+			_ = tel.Shutdown(shutdownCtx)
+			cancel()
+		}
 		log.Fatalf("init vault session: %v", err)
 	}
 	defer session.Lock()
@@ -59,7 +98,7 @@ func main() {
 	app := application.New(application.Options{
 		Name:        "Vocabulary Board",
 		Description: "Local-first desktop prompt board with encrypted private vault",
-		Icon:        icons.ApplicationLightMode256,
+		Icon:        appIconPNG,
 		Services: []application.Service{
 			application.NewService(categorySvc),
 			application.NewService(tagSvc),
@@ -78,7 +117,7 @@ func main() {
 
 	initialWinTheme := application.SystemDefault
 	initialBackground := application.NewRGB(252, 252, 252)
-	if initialSettings, loadErr := settingsSvc.Get(context.Background()); loadErr == nil {
+	if initialSettings, loadErr := settingsSvc.Get(startupCtx); loadErr == nil {
 		switch model.ThemeMode(initialSettings.Theme) {
 		case model.ThemeDark:
 			initialWinTheme = application.Dark
@@ -107,60 +146,109 @@ func main() {
 		},
 	})
 
+	trayWindow := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:                       "tray-menu",
+		Title:                      "Vocabulary Board Tray",
+		Width:                      trayMenuWidth,
+		Height:                     trayMenuHeight,
+		MinWidth:                   trayMenuWidth,
+		MinHeight:                  trayMenuHeight,
+		MaxWidth:                   trayMenuWidth,
+		MaxHeight:                  trayMenuHeight,
+		Frameless:                  true,
+		DisableResize:              true,
+		AlwaysOnTop:                true,
+		Hidden:                     true,
+		HideOnEscape:               true,
+		DefaultContextMenuDisabled: true,
+		BackgroundType:             application.BackgroundTypeSolid,
+		BackgroundColour:           initialBackground,
+		URL:                        "/?view=tray-menu",
+		Windows: application.WindowsWindow{
+			Theme:                             initialWinTheme,
+			DisableFramelessWindowDecorations: false,
+			HiddenOnTaskbar:                   true,
+			DisableIcon:                       true,
+		},
+		Mac: application.MacWindow{
+			TitleBar: application.MacTitleBarHidden,
+		},
+	})
+
 	host.Attach(app, mainWindow)
 
 	var quitting atomic.Bool
+	quitApp := func() {
+		quitCtx, endQuit := telemetry.StartSpan(context.Background(), "app.quit", nil)
+		quitting.Store(true)
+		_ = vaultSvc.Lock(quitCtx)
+		endQuit(nil)
+		if tel != nil {
+			flushCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+			_ = tel.ForceFlush(flushCtx)
+			cancel()
+		}
+		app.Quit()
+	}
+
 	mainWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if quitting.Load() {
 			return
 		}
 		e.Cancel()
+		telemetry.Logger().InfoContext(context.Background(), "window hidden to tray", slog.String("window", "main"))
 		mainWindow.Hide()
 	})
+	trayWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if quitting.Load() {
+			return
+		}
+		e.Cancel()
+		host.HideTrayMenu()
+	})
+	registerTrayDismissHook(trayWindow, host.HideTrayMenu)
 
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(_ *application.ApplicationEvent) {
-		settings, loadErr := settingsSvc.Get(context.Background())
+		startedCtx, endStarted := telemetry.StartSpan(context.Background(), "app.started", nil)
+		settings, loadErr := settingsSvc.Get(startedCtx)
 		if loadErr != nil {
+			endStarted(loadErr)
 			log.Printf("load settings on startup: %v", loadErr)
 			return
 		}
 		if regErr := host.UpdateHotkey("", settings.GlobalHotkey); regErr != nil {
+			endStarted(regErr, attribute.String("hotkey", settings.GlobalHotkey))
 			log.Printf("register startup hotkey %q: %v", settings.GlobalHotkey, regErr)
 			settingsSvc.SetStartupHotkeyError(regErr.Error())
 			app.Event.Emit("hotkey:conflict", map[string]string{
 				"hotkey": settings.GlobalHotkey,
 				"error":  regErr.Error(),
 			})
+			return
 		}
+		endStarted(nil, attribute.String("hotkey", settings.GlobalHotkey))
 	})
 
 	tray := app.SystemTray.New()
-	tray.SetIcon(icons.SystrayLight)
-	tray.SetDarkModeIcon(icons.SystrayDark)
+	tray.SetIcon(systrayLightPNG)
+	tray.SetDarkModeIcon(systrayDarkPNG)
 	tray.SetLabel("Vocabulary Board")
 	tray.SetTooltip("Vocabulary Board")
 	tray.OnClick(host.ShowWindow)
 	tray.OnDoubleClick(host.ShowWindow)
+	tray.OnRightClick(host.ToggleTrayMenu)
 
-	trayMenu := app.Menu.New()
-	trayMenu.Add("显示看板").OnClick(func(_ *application.Context) {
-		host.ShowWindow()
-	})
-	trayMenu.Add("切换看板模式").OnClick(func(_ *application.Context) {
-		host.EmitToggleBoardMode()
-	})
-	trayMenu.Add("锁定私密空间").OnClick(func(_ *application.Context) {
-		_ = vaultSvc.Lock(context.Background())
-	})
-	trayMenu.AddSeparator()
-	trayMenu.Add("彻底退出").OnClick(func(_ *application.Context) {
-		quitting.Store(true)
-		_ = vaultSvc.Lock(context.Background())
-		app.Quit()
-	})
-	tray.SetMenu(trayMenu)
+	host.AttachTray(tray, trayWindow, quitApp)
+	endStartup(nil)
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func backgroundColourForDark(isDark bool) application.RGBA {
+	if isDark {
+		return application.NewRGB(21, 21, 21)
+	}
+	return application.NewRGB(252, 252, 252)
 }

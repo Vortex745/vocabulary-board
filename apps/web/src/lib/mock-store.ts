@@ -740,6 +740,10 @@ export function createMockBridge(): BoardBridge {
       isMaximised: async () => windowMaximised,
       close: async () => {},
       syncTheme: async () => {},
+      showMain: async () => {},
+      toggleBoardModeFromTray: async () => {},
+      hideTrayMenu: async () => {},
+      quitApp: async () => {},
     },
     subscribeVaultLocked: (handler) => {
       listeners.add(handler);
@@ -755,5 +759,7 @@ export function createMockBridge(): BoardBridge {
         maximisedListeners.delete(handler);
       };
     },
+    subscribeTrayRefresh: () => () => {},
+    subscribeThemeChanged: () => () => {},
   };
 }

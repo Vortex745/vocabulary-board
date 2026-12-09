@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"vocabulary-board/desktop/internal/crypto"
 	"vocabulary-board/desktop/internal/model"
 	"vocabulary-board/desktop/internal/repo"
@@ -28,7 +30,12 @@ func NewVaultService(vault *repo.VaultRepo, session *crypto.VaultSession, host D
 	}
 }
 
-func (s *VaultService) Status(ctx context.Context) (model.VaultStatus, error) {
+func (s *VaultService) Status(ctx context.Context) (status model.VaultStatus, err error) {
+	ctx, end := startServiceSpan(ctx, "VaultService.Status")
+	defer func() {
+		end(err, attribute.Bool("vault.initialized", status.Initialized), attribute.Bool("vault.unlocked", status.Unlocked))
+	}()
+
 	if s.vault == nil {
 		return model.VaultStatus{}, fmt.Errorf("%w: vault repository is not configured", model.ErrValidation)
 	}
@@ -43,7 +50,10 @@ func (s *VaultService) Status(ctx context.Context) (model.VaultStatus, error) {
 	}, nil
 }
 
-func (s *VaultService) Setup(ctx context.Context, password string) (model.VaultAuthResult, error) {
+func (s *VaultService) Setup(ctx context.Context, password string) (res model.VaultAuthResult, err error) {
+	ctx, end := startServiceSpan(ctx, "VaultService.Setup")
+	defer func() { end(err) }()
+
 	if len(strings.TrimSpace(password)) < minVaultPasswordLength {
 		return model.VaultAuthResult{}, fmt.Errorf(
 			"%w: vault password must be at least %d characters",
@@ -104,7 +114,10 @@ func (s *VaultService) Setup(ctx context.Context, password string) (model.VaultA
 	return model.VaultAuthResult{Token: token}, nil
 }
 
-func (s *VaultService) Unlock(ctx context.Context, password string) (model.VaultAuthResult, error) {
+func (s *VaultService) Unlock(ctx context.Context, password string) (res model.VaultAuthResult, err error) {
+	ctx, end := startServiceSpan(ctx, "VaultService.Unlock")
+	defer func() { end(err) }()
+
 	if s.vault == nil || s.session == nil {
 		return model.VaultAuthResult{}, crypto.ErrVaultLocked
 	}
@@ -133,7 +146,10 @@ func (s *VaultService) Unlock(ctx context.Context, password string) (model.Vault
 	return model.VaultAuthResult{Token: token}, nil
 }
 
-func (s *VaultService) Lock(_ context.Context) error {
+func (s *VaultService) Lock(ctx context.Context) (err error) {
+	_, end := startServiceSpan(ctx, "VaultService.Lock")
+	defer func() { end(err) }()
+
 	if s.session != nil {
 		s.session.Lock()
 	}
@@ -141,7 +157,10 @@ func (s *VaultService) Lock(_ context.Context) error {
 	return nil
 }
 
-func (s *VaultService) ChangePassword(ctx context.Context, oldPassword, newPassword, vaultToken string) error {
+func (s *VaultService) ChangePassword(ctx context.Context, oldPassword, newPassword, vaultToken string) (err error) {
+	ctx, end := startServiceSpan(ctx, "VaultService.ChangePassword")
+	defer func() { end(err) }()
+
 	if err := requireSessionToken(s.session, vaultToken); err != nil {
 		return err
 	}
@@ -199,7 +218,10 @@ func (s *VaultService) ChangePassword(ctx context.Context, oldPassword, newPassw
 	})
 }
 
-func (s *VaultService) ResetAndWipe(ctx context.Context, confirmPhrase string) error {
+func (s *VaultService) ResetAndWipe(ctx context.Context, confirmPhrase string) (err error) {
+	ctx, end := startServiceSpan(ctx, "VaultService.ResetAndWipe")
+	defer func() { end(err) }()
+
 	if confirmPhrase != "RESET" {
 		return model.ErrInvalidConfirmPhrase
 	}
