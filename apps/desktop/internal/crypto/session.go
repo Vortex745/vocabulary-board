@@ -2,6 +2,7 @@ package crypto
 
 import (
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"sync"
@@ -25,9 +26,10 @@ var (
 )
 
 type VaultSession struct {
-	mu        sync.RWMutex
-	jwtSecret []byte
-	dek       []byte
+	mu            sync.RWMutex
+	jwtSecret     []byte
+	dek           []byte
+	activeTokenID string
 }
 
 func NewVaultSession() (*VaultSession, error) {
@@ -39,7 +41,13 @@ func NewVaultSession() (*VaultSession, error) {
 }
 
 func DeriveKEK(password string, salt []byte) []byte {
-	return argon2.IDKey([]byte(password), salt, Argon2Time, Argon2MemoryKB, Argon2Threads, DEKSize)
+	return DeriveKEKWithParams(password, salt, Argon2Time, Argon2MemoryKB, Argon2Threads)
+}
+
+func DeriveKEKWithParams(password string, salt []byte, timeCost uint32, memoryKB uint32, threads uint8) []byte {
+	pw := []byte(password)
+	defer ZeroBytes(pw)
+	return argon2.IDKey(pw, salt, timeCost, memoryKB, threads, DEKSize)
 }
 
 func (s *VaultSession) IsUnlocked() bool {
@@ -53,14 +61,22 @@ func (s *VaultSession) IssueSessionToken(dek []byte) (string, error) {
 		return "", errors.New("invalid DEK length")
 	}
 
+	tokenIDBytes, err := GenerateRandomBytes(16)
+	if err != nil {
+		return "", fmt.Errorf("generate vault token id: %w", err)
+	}
+	tokenID := hex.EncodeToString(tokenIDBytes)
+
 	s.mu.Lock()
 	s.clearDEKLocked()
 	s.dek = append([]byte(nil), dek...)
+	s.activeTokenID = tokenID
 	secret := s.jwtSecret
 	s.mu.Unlock()
 
 	claims := jwt.RegisteredClaims{
 		Subject:  "vault",
+		ID:       tokenID,
 		IssuedAt: jwt.NewNumericDate(time.Now()),
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
@@ -76,15 +92,57 @@ func (s *VaultSession) VerifyToken(tokenString string) error {
 	s.mu.RLock()
 	unlocked := len(s.dek) == DEKSize
 	secret := s.jwtSecret
+	activeTokenID := s.activeTokenID
 	s.mu.RUnlock()
 
 	if !unlocked {
 		return ErrVaultLocked
 	}
+	return verifySessionJWT(secret, activeTokenID, tokenString)
+}
 
+// WithDEK authorizes tokenString, copies the active DEK into a temporary buffer,
+// releases the session lock, runs fn with that copy, and zeros the copy afterward.
+func (s *VaultSession) WithDEK(tokenString string, fn func(dek []byte) error) error {
+	s.mu.RLock()
+	if len(s.dek) != DEKSize {
+		s.mu.RUnlock()
+		return ErrVaultLocked
+	}
+	secret := s.jwtSecret
+	activeTokenID := s.activeTokenID
+	if err := verifySessionJWT(secret, activeTokenID, tokenString); err != nil {
+		s.mu.RUnlock()
+		return err
+	}
+	dekCopy := make([]byte, DEKSize)
+	copy(dekCopy, s.dek)
+	s.mu.RUnlock()
+
+	defer ZeroBytes(dekCopy)
+	if fn == nil {
+		return nil
+	}
+	return fn(dekCopy)
+}
+
+func (s *VaultSession) Lock() {
+	s.mu.Lock()
+	s.clearDEKLocked()
+	s.mu.Unlock()
+}
+
+func (s *VaultSession) clearDEKLocked() {
+	ZeroBytes(s.dek)
+	s.dek = nil
+	s.activeTokenID = ""
+}
+
+func verifySessionJWT(secret []byte, activeTokenID string, tokenString string) error {
+	var claims jwt.RegisteredClaims
 	parsed, err := jwt.ParseWithClaims(
 		tokenString,
-		&jwt.RegisteredClaims{},
+		&claims,
 		func(t *jwt.Token) (any, error) {
 			if t.Method != jwt.SigningMethodHS256 {
 				return nil, ErrInvalidToken
@@ -95,18 +153,8 @@ func (s *VaultSession) VerifyToken(tokenString string) error {
 	if err != nil || !parsed.Valid {
 		return ErrInvalidToken
 	}
-	return nil
-}
-
-func (s *VaultSession) Lock() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.clearDEKLocked()
-}
-
-func (s *VaultSession) clearDEKLocked() {
-	for i := range s.dek {
-		s.dek[i] = 0
+	if claims.Subject != "vault" || activeTokenID == "" || claims.ID != activeTokenID {
+		return ErrInvalidToken
 	}
-	s.dek = nil
+	return nil
 }
