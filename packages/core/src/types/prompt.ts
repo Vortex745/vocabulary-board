@@ -13,15 +13,22 @@ export interface CategoryItem {
   updatedAt: string;
 }
 
+export interface TagItem {
+  id: string;
+  space: SpaceKind;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface PromptItem {
   id: string;
   space: SpaceKind;
   categoryId: string | null;
   title: string;
   content: string;
-  note: string;
   tags: string[];
-  isFavorite: boolean;
+  inBoard: boolean;
   copyCount: number;
   lastCopiedAt: string | null;
   createdAt: string;
@@ -29,9 +36,40 @@ export interface PromptItem {
   deletedAt: string | null;
 }
 
+export interface PromptFilter {
+  space: SpaceKind;
+  categoryId: string;
+  onlyTrash: boolean;
+  onlyInBoard?: boolean;
+  tag: string;
+  query: string;
+  sortBy: PromptSortBy;
+}
+
+export interface CreatePromptInput {
+  space: SpaceKind;
+  categoryId: string | null;
+  title: string;
+  content: string;
+  tags: string[];
+  inBoard: boolean;
+}
+
+export interface UpdatePromptInput {
+  categoryId: string | null;
+  title: string;
+  content: string;
+  tags: string[];
+  inBoard: boolean;
+}
+
 export interface VaultStatus {
   initialized: boolean;
   unlocked: boolean;
+}
+
+export interface VaultAuthResult {
+  token: string;
 }
 
 export interface AppSettings {
@@ -39,4 +77,16 @@ export interface AppSettings {
   globalHotkey: string;
   hideOnCopy: boolean;
   dataDir: string;
+  hotkeyError?: string;
+}
+
+export interface AppSettingsPatch {
+  theme?: ThemeMode;
+  globalHotkey?: string;
+  hideOnCopy?: boolean;
+}
+
+export interface WindowState {
+  boardMode: boolean;
+  pinned: boolean;
 }

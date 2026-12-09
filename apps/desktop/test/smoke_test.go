@@ -20,7 +20,7 @@ func TestSQLiteSchemaBootstrap(t *testing.T) {
 		}
 	}()
 
-	expectedTables := []string{"categories", "prompts", "vault_meta", "app_settings"}
+	expectedTables := []string{"categories", "tags", "prompts", "vault_meta", "app_settings"}
 	for _, table := range expectedTables {
 		var name string
 		err := store.DB().QueryRow(

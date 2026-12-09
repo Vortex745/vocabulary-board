@@ -42,6 +42,8 @@ coverage.txt
 /progress.md
 /verify.json
 /handoff-*.md
+/decisions.tsv
+/.tmp/
 
 # Logs & OS files
 *.log

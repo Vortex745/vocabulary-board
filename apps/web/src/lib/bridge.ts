@@ -1,0 +1,267 @@
+import type {
+  AppSettings,
+  AppSettingsPatch,
+  CategoryItem,
+  CreatePromptInput,
+  PromptFilter,
+  PromptItem,
+  SpaceKind,
+  TagItem,
+  UpdatePromptInput,
+  VaultAuthResult,
+  VaultStatus,
+  WindowState,
+} from "@vocabulary-board/core";
+import { createMockBridge } from "./mock-store";
+
+export interface BoardBridge {
+  readonly mode: "wails" | "preview";
+  categories: {
+    list: (space: SpaceKind, vaultToken: string) => Promise<CategoryItem[]>;
+    create: (space: SpaceKind, name: string, vaultToken: string) => Promise<CategoryItem>;
+    rename: (id: string, newName: string, vaultToken: string) => Promise<CategoryItem>;
+    reorder: (space: SpaceKind, orderedIds: string[], vaultToken: string) => Promise<void>;
+    delete: (id: string, vaultToken: string) => Promise<void>;
+  };
+  tags: {
+    list: (space: SpaceKind, vaultToken: string) => Promise<TagItem[]>;
+    create: (space: SpaceKind, name: string, vaultToken: string) => Promise<TagItem>;
+    rename: (id: string, newName: string, vaultToken: string) => Promise<TagItem>;
+    delete: (id: string, vaultToken: string) => Promise<void>;
+  };
+  prompts: {
+    list: (filter: PromptFilter, vaultToken: string) => Promise<PromptItem[]>;
+    create: (input: CreatePromptInput, vaultToken: string) => Promise<PromptItem>;
+    update: (id: string, input: UpdatePromptInput, vaultToken: string) => Promise<PromptItem>;
+    toggleBoard: (id: string, vaultToken: string) => Promise<PromptItem>;
+    recordCopy: (id: string, renderedText: string, vaultToken: string) => Promise<PromptItem>;
+    softDelete: (id: string, vaultToken: string) => Promise<void>;
+    restore: (id: string, vaultToken: string) => Promise<void>;
+    permanentDelete: (id: string, vaultToken: string) => Promise<void>;
+    emptyTrash: (space: SpaceKind, vaultToken: string) => Promise<void>;
+    moveSpace: (
+      id: string,
+      targetSpace: SpaceKind,
+      targetCategoryId: string | null,
+      vaultToken: string,
+    ) => Promise<PromptItem>;
+  };
+  vault: {
+    status: () => Promise<VaultStatus>;
+    setup: (password: string) => Promise<VaultAuthResult>;
+    unlock: (password: string) => Promise<VaultAuthResult>;
+    lock: () => Promise<void>;
+    changePassword: (oldPassword: string, newPassword: string, vaultToken: string) => Promise<void>;
+    resetAndWipe: (confirmPhrase: string) => Promise<void>;
+  };
+  settings: {
+    get: () => Promise<AppSettings>;
+    update: (patch: AppSettingsPatch) => Promise<AppSettings>;
+    openDataDir: () => Promise<void>;
+  };
+  window: {
+    getState: () => Promise<WindowState>;
+    enterBoardMode: () => Promise<WindowState>;
+    exitBoardMode: () => Promise<WindowState>;
+    setBoardPinned: (pinned: boolean) => Promise<WindowState>;
+  };
+  subscribeVaultLocked: (handler: () => void) => () => void;
+  subscribeHotkeyConflict: (
+    handler: (payload: { hotkey: string; error: string }) => void,
+  ) => () => void;
+  subscribeToggleBoardMode: (handler: () => void) => () => void;
+}
+
+const SERVICE_PREFIX = "vocabulary-board/desktop/internal/service";
+
+interface WailsWindowLike {
+  chrome?: {
+    webview?: {
+      postMessage?: unknown;
+    };
+  };
+  webkit?: {
+    messageHandlers?: {
+      external?: {
+        postMessage?: unknown;
+      };
+    };
+  };
+  wails?: {
+    invoke?: unknown;
+  };
+}
+
+export function isWailsDesktopRuntime(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  const win = window as unknown as WailsWindowLike;
+  return Boolean(
+    Reflect.get(window, "_wails") ||
+      win.chrome?.webview?.postMessage ||
+      win.webkit?.messageHandlers?.external?.postMessage ||
+      win.wails?.invoke ||
+      window.location.hostname === "wails.localhost",
+  );
+}
+
+function normalizeError(err: unknown): Error {
+  if (err instanceof Error) {
+    return err;
+  }
+  if (typeof err === "string") {
+    return new Error(err);
+  }
+  return new Error("操作失败，请稍后重试");
+}
+
+function createWailsBridge(): BoardBridge {
+  const callService = async <T>(service: string, method: string, ...args: unknown[]): Promise<T> => {
+    const runtime = await import("@wailsio/runtime");
+    try {
+      const result = await runtime.Call.ByName(`${SERVICE_PREFIX}.${service}.${method}`, ...args);
+      return result as T;
+    } catch (err) {
+      throw normalizeError(err);
+    }
+  };
+
+  return {
+    mode: "wails",
+    categories: {
+      list: async (space, vaultToken) =>
+        (await callService<CategoryItem[] | null>("CategoryService", "List", space, vaultToken)) ?? [],
+      create: (space, name, vaultToken) =>
+        callService<CategoryItem>("CategoryService", "Create", space, name, vaultToken),
+      rename: (id, newName, vaultToken) =>
+        callService<CategoryItem>("CategoryService", "Rename", id, newName, vaultToken),
+      reorder: (space, orderedIds, vaultToken) =>
+        callService<void>("CategoryService", "Reorder", space, orderedIds, vaultToken),
+      delete: (id, vaultToken) =>
+        callService<void>("CategoryService", "Delete", id, vaultToken),
+    },
+    tags: {
+      list: async (space, vaultToken) =>
+        (await callService<TagItem[] | null>("TagService", "List", space, vaultToken)) ?? [],
+      create: (space, name, vaultToken) =>
+        callService<TagItem>("TagService", "Create", space, name, vaultToken),
+      rename: (id, newName, vaultToken) =>
+        callService<TagItem>("TagService", "Rename", id, newName, vaultToken),
+      delete: (id, vaultToken) =>
+        callService<void>("TagService", "Delete", id, vaultToken),
+    },
+    prompts: {
+      list: async (filter, vaultToken) =>
+        (await callService<PromptItem[] | null>("PromptService", "List", filter, vaultToken)) ?? [],
+      create: (input, vaultToken) =>
+        callService<PromptItem>("PromptService", "Create", input, vaultToken),
+      update: (id, input, vaultToken) =>
+        callService<PromptItem>("PromptService", "Update", id, input, vaultToken),
+      toggleBoard: (id, vaultToken) =>
+        callService<PromptItem>("PromptService", "ToggleBoard", id, vaultToken),
+      recordCopy: (id, renderedText, vaultToken) =>
+        callService<PromptItem>("PromptService", "RecordCopy", id, renderedText, vaultToken),
+      softDelete: (id, vaultToken) =>
+        callService<void>("PromptService", "SoftDelete", id, vaultToken),
+      restore: (id, vaultToken) =>
+        callService<void>("PromptService", "Restore", id, vaultToken),
+      permanentDelete: (id, vaultToken) =>
+        callService<void>("PromptService", "PermanentDelete", id, vaultToken),
+      emptyTrash: (space, vaultToken) =>
+        callService<void>("PromptService", "EmptyTrash", space, vaultToken),
+      moveSpace: (id, targetSpace, targetCategoryId, vaultToken) =>
+        callService<PromptItem>(
+          "PromptService",
+          "MoveSpace",
+          id,
+          targetSpace,
+          targetCategoryId,
+          vaultToken,
+        ),
+    },
+    vault: {
+      status: () => callService<VaultStatus>("VaultService", "Status"),
+      setup: (password) => callService<VaultAuthResult>("VaultService", "Setup", password),
+      unlock: (password) => callService<VaultAuthResult>("VaultService", "Unlock", password),
+      lock: () => callService<void>("VaultService", "Lock"),
+      changePassword: (oldPassword, newPassword, vaultToken) =>
+        callService<void>("VaultService", "ChangePassword", oldPassword, newPassword, vaultToken),
+      resetAndWipe: (confirmPhrase) =>
+        callService<void>("VaultService", "ResetAndWipe", confirmPhrase),
+    },
+    settings: {
+      get: () => callService<AppSettings>("SettingsService", "Get"),
+      update: (patch) => callService<AppSettings>("SettingsService", "Update", patch),
+      openDataDir: () => callService<void>("SettingsService", "OpenDataDir"),
+    },
+    window: {
+      getState: () => callService<WindowState>("WindowService", "GetState"),
+      enterBoardMode: () => callService<WindowState>("WindowService", "EnterBoardMode"),
+      exitBoardMode: () => callService<WindowState>("WindowService", "ExitBoardMode"),
+      setBoardPinned: (pinned) =>
+        callService<WindowState>("WindowService", "SetBoardPinned", pinned),
+    },
+    subscribeVaultLocked: (handler) => {
+      let unsubscribe: (() => void) | null = null;
+      let disposed = false;
+      void import("@wailsio/runtime").then((runtime) => {
+        if (disposed) {
+          return;
+        }
+        unsubscribe = runtime.Events.On("vault:locked", () => {
+          handler();
+        });
+      });
+      return () => {
+        disposed = true;
+        unsubscribe?.();
+      };
+    },
+    subscribeHotkeyConflict: (handler) => {
+      let unsubscribe: (() => void) | null = null;
+      let disposed = false;
+      void import("@wailsio/runtime").then((runtime) => {
+        if (disposed) {
+          return;
+        }
+        unsubscribe = runtime.Events.On("hotkey:conflict", (event) => {
+          const data = event?.data as { hotkey?: string; error?: string } | undefined;
+          handler({
+            hotkey: data?.hotkey ?? "",
+            error: data?.error ?? "",
+          });
+        });
+      });
+      return () => {
+        disposed = true;
+        unsubscribe?.();
+      };
+    },
+    subscribeToggleBoardMode: (handler) => {
+      let unsubscribe: (() => void) | null = null;
+      let disposed = false;
+      void import("@wailsio/runtime").then((runtime) => {
+        if (disposed) {
+          return;
+        }
+        unsubscribe = runtime.Events.On("window:toggle-board-mode", () => {
+          handler();
+        });
+      });
+      return () => {
+        disposed = true;
+        unsubscribe?.();
+      };
+    },
+  };
+}
+
+let cachedBridge: BoardBridge | null = null;
+
+export function getBridge(): BoardBridge {
+  if (!cachedBridge) {
+    cachedBridge = isWailsDesktopRuntime() ? createWailsBridge() : createMockBridge();
+  }
+  return cachedBridge;
+}

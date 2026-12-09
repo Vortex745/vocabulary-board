@@ -7,13 +7,18 @@
     "dev": "vite --port 9245",
     "build": "vite build",
     "preview": "vite preview --port 9245",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@vocabulary-board/core": "workspace:*",
     "@vocabulary-board/ui": "workspace:*",
-    "lucide-react": "^0.511.0",
-    "motion": "^12.12.0",
+    "@wailsio/runtime": "3.1.0",
+    "kubai-icons-react": "^0.23.1",
+    "motion": "^15.0.2",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

@@ -1,43 +1,1486 @@
-import { extractTemplateVariables } from "@vocabulary-board/core";
-import { SurfaceCard } from "@vocabulary-board/ui";
-import { Lock, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AnimatePresence,
+  LayoutGroup,
+  MotionConfig,
+  motion,
+  useReducedMotion,
+} from "motion/react";
+import type {
+  AppSettings,
+  AppSettingsPatch,
+  CategoryItem,
+  CreatePromptInput,
+  PromptItem,
+  PromptSortBy,
+  SpaceKind,
+  TagItem,
+  UpdatePromptInput,
+  VaultStatus,
+  WindowState,
+} from "@vocabulary-board/core";
+import {
+  AppIcon,
+  Button,
+  Drawer,
+  LocaleProvider,
+  motionTokens,
+  ToastStack,
+  ToastStackProvider,
+  TooltipProvider,
+  useToastStack,
+} from "@vocabulary-board/ui";
+import { FileText, Plus, Search, Trash } from "kubai-icons-react/line";
+import { CompactBoardView } from "./features/board/CompactBoardView";
+import { SidebarNav } from "./features/categories/SidebarNav";
+import {
+  ConfirmDeleteModal,
+  MoveSpaceModal,
+} from "./features/prompts/ConfirmModals";
+import { PromptCard, resolveCategoryLabel } from "./features/prompts/PromptCard";
+import { PromptEditorModal } from "./features/prompts/PromptEditorModal";
+import { SettingsModal } from "./features/settings/SettingsModal";
+import {
+  buildBoardFilter,
+  buildPromptFilter,
+  deriveSidebarCounts,
+  deriveSpaceTagCounts,
+  formatErrorMessage,
+  getNextThemeMode,
+  isVaultLockedError,
+  LOCALE_MESSAGES,
+  resolveBoardModeNav,
+  resolveEffectiveDark,
+  resolveNavTitle,
+  type NavSelection,
+} from "./features/shared/board-helpers";
+import {
+  ChangePasswordModal,
+  ResetVaultModal,
+  SetupVaultModal,
+  UnlockVaultModal,
+} from "./features/vault/VaultModals";
+import { TopBar } from "./features/workspace/TopBar";
+import { WorkspaceToolbar } from "./features/workspace/WorkspaceToolbar";
+import { getBridge } from "./lib/bridge";
 
-const SAMPLE_PROMPT = "请用 {{语言}} 总结这段 {{主题}} 的核心观点。";
+type DeleteTarget =
+  | { kind: "category"; category: CategoryItem }
+  | { kind: "prompt"; prompt: PromptItem }
+  | { kind: "emptyTrash"; space: SpaceKind }
+  | null;
 
-export function App() {
-  const vars = extractTemplateVariables(SAMPLE_PROMPT);
+const DEFAULT_SETTINGS: AppSettings = {
+  theme: "system",
+  globalHotkey: "Alt+Space",
+  hideOnCopy: false,
+  dataDir: "",
+};
+
+const DEFAULT_WINDOW_STATE: WindowState = {
+  boardMode: false,
+  pinned: false,
+};
+
+const MAX_ANIMATED_GRID_LAYOUT_ITEMS = 48;
+
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (callback: () => void) => unknown;
+};
+
+function AppWorkspace() {
+  const bridge = useMemo(() => getBridge(), []);
+  const reducedMotion = useReducedMotion() ?? false;
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const themeAppliedRef = useRef(false);
+
+  const { toast } = useToastStack();
+  const showToast = useCallback(
+    (input: {
+      status: "success" | "info" | "error";
+      title: string;
+      description?: string;
+      action?: { label: string; onClick: () => void };
+    }) => {
+      toast({
+        type: input.status,
+        title: input.title,
+        description: input.description,
+        action: input.action
+          ? { label: input.action.label, onClick: () => input.action?.onClick() }
+          : undefined,
+      });
+    },
+    [toast],
+  );
+
+  const [vaultToken, setVaultToken] = useState<string>("");
+  const [vaultStatus, setVaultStatus] = useState<VaultStatus>({
+    initialized: false,
+    unlocked: false,
+  });
+  const vaultUnlockedRef = useRef(false);
+  const [activeSpace, setActiveSpace] = useState<SpaceKind>("public");
+  const activeSpaceRef = useRef<SpaceKind>("public");
+
+  const [windowState, setWindowState] =
+    useState<WindowState>(DEFAULT_WINDOW_STATE);
+  const windowStateRef = useRef<WindowState>(DEFAULT_WINDOW_STATE);
+
+  useEffect(() => {
+    activeSpaceRef.current = activeSpace;
+  }, [activeSpace]);
+
+  useEffect(() => {
+    windowStateRef.current = windowState;
+  }, [windowState]);
+
+  const [nav, setNav] = useState<NavSelection>({ kind: "all" });
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeTag, setActiveTag] = useState("");
+  const [sortBy, setSortBy] = useState<PromptSortBy>("updatedAt");
+
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [customTags, setCustomTags] = useState<TagItem[]>([]);
+  const [otherSpaceCategories, setOtherSpaceCategories] = useState<CategoryItem[]>([]);
+  const [prompts, setPrompts] = useState<PromptItem[]>([]);
+  const [boardPrompts, setBoardPrompts] = useState<PromptItem[]>([]);
+  const [spaceActivePrompts, setSpaceActivePrompts] = useState<PromptItem[]>([]);
+  const [trashCount, setTrashCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return false;
+    }
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  });
+
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editorSessionKey, setEditorSessionKey] = useState(0);
+  const [editingPrompt, setEditingPrompt] = useState<PromptItem | null>(null);
+  const [moveModalState, setMoveModalState] = useState<{
+    prompt: PromptItem;
+    targetSpace: SpaceKind;
+  } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null);
+
+  const [setupVaultOpen, setSetupVaultOpen] = useState(false);
+  const [unlockVaultOpen, setUnlockVaultOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [resetVaultOpen, setResetVaultOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const handleSessionLocked = useCallback(
+    (notify: boolean) => {
+      const wasUnlocked = vaultUnlockedRef.current;
+      const wasInVault = activeSpaceRef.current === "vault";
+      vaultUnlockedRef.current = false;
+      activeSpaceRef.current = "public";
+      setVaultToken("");
+      setVaultStatus((prev) => ({ ...prev, unlocked: false }));
+      setOtherSpaceCategories([]);
+      setMoveModalState(null);
+      setChangePasswordOpen(false);
+      if (wasInVault) {
+        setActiveSpace("public");
+        setNav({ kind: "all" });
+        setSearchQuery("");
+        setActiveTag("");
+        setCustomTags([]);
+        setEditorOpen(false);
+        setEditingPrompt(null);
+        setDeleteTarget(null);
+      }
+      if (notify && wasUnlocked) {
+        showToast({
+          status: "info",
+          title: "已锁定",
+        });
+      }
+    },
+    [showToast],
+  );
+
+  const handleEnterBoardMode = useCallback(async () => {
+    setMobileDrawerOpen(false);
+    setEditorOpen(false);
+    setEditingPrompt(null);
+    setSettingsOpen(false);
+    setMoveModalState(null);
+    setDeleteTarget(null);
+    setNav((prev) => resolveBoardModeNav(prev));
+    try {
+      const next = await bridge.window.enterBoardMode();
+      windowStateRef.current = next;
+      setWindowState(next);
+    } catch (err) {
+      showToast({
+        status: "error",
+        title: "切换失败",
+        description: formatErrorMessage(err),
+      });
+    }
+  }, [bridge, showToast]);
+
+  const handleExitBoardMode = useCallback(async () => {
+    try {
+      const next = await bridge.window.exitBoardMode();
+      windowStateRef.current = next;
+      setWindowState(next);
+    } catch (err) {
+      showToast({
+        status: "error",
+        title: "切换失败",
+        description: formatErrorMessage(err),
+      });
+    }
+  }, [bridge, showToast]);
+
+  const handleToggleBoardPin = useCallback(async () => {
+    try {
+      const next = await bridge.window.setBoardPinned(!windowStateRef.current.pinned);
+      windowStateRef.current = next;
+      setWindowState(next);
+    } catch (err) {
+      showToast({
+        status: "error",
+        title: "置顶失败",
+        description: formatErrorMessage(err),
+      });
+    }
+  }, [bridge, showToast]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const updatePreference = () => setSystemPrefersDark(media.matches);
+    updatePreference();
+    media.addEventListener("change", updatePreference);
+    return () => media.removeEventListener("change", updatePreference);
+  }, []);
+
+  useEffect(() => {
+    const isDark = resolveEffectiveDark(settings.theme, systemPrefersDark);
+    const root = document.documentElement;
+    const applyClass = () => {
+      root.classList.toggle("dark", isDark);
+    };
+
+    if (!themeAppliedRef.current) {
+      themeAppliedRef.current = true;
+      applyClass();
+      return;
+    }
+
+    if (root.classList.contains("dark") === isDark) {
+      return;
+    }
+
+    const doc = document as ViewTransitionDocument;
+    if (
+      !reducedMotion &&
+      typeof doc.startViewTransition === "function"
+    ) {
+      doc.startViewTransition(applyClass);
+    } else {
+      applyClass();
+    }
+  }, [settings.theme, systemPrefersDark, reducedMotion]);
+
+  useEffect(() => {
+    const onGlobalKeyDown = (event: KeyboardEvent) => {
+      if (windowStateRef.current.boardMode) {
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onGlobalKeyDown);
+    return () => window.removeEventListener("keydown", onGlobalKeyDown);
+  }, []);
+
+  useEffect(() => {
+    return bridge.subscribeVaultLocked(() => {
+      handleSessionLocked(true);
+    });
+  }, [bridge, handleSessionLocked]);
+
+  useEffect(() => {
+    return bridge.subscribeToggleBoardMode(() => {
+      if (windowStateRef.current.boardMode) {
+        void handleExitBoardMode();
+      } else {
+        void handleEnterBoardMode();
+      }
+    });
+  }, [bridge, handleEnterBoardMode, handleExitBoardMode]);
+
+  useEffect(() => {
+    return bridge.subscribeHotkeyConflict(({ hotkey, error }) => {
+      setSettings((prev) => ({
+        ...prev,
+        globalHotkey: hotkey || prev.globalHotkey,
+        hotkeyError: error || "快捷键冲突",
+      }));
+      showToast({
+        status: "error",
+        title: "快捷键冲突",
+        description: error || "请在设置中更换",
+      });
+    });
+  }, [bridge, showToast]);
+
+  useEffect(() => {
+    let active = true;
+    const bootstrap = async () => {
+      try {
+        const [loadedSettings, loadedVaultStatus, loadedWindowState] =
+          await Promise.all([
+            bridge.settings.get(),
+            bridge.vault.status(),
+            bridge.window.getState(),
+          ]);
+        if (!active) return;
+        vaultUnlockedRef.current = loadedVaultStatus.unlocked;
+        windowStateRef.current = loadedWindowState;
+        setSettings(loadedSettings);
+        setVaultStatus(loadedVaultStatus);
+        setWindowState(loadedWindowState);
+        if (loadedWindowState.boardMode) {
+          setNav((prev) => resolveBoardModeNav(prev));
+        }
+        if (loadedSettings.hotkeyError) {
+          showToast({
+            status: "error",
+            title: "快捷键冲突",
+            description: loadedSettings.hotkeyError,
+          });
+        }
+      } catch (err) {
+        if (!active) return;
+        showToast({
+          status: "error",
+          title: "加载失败",
+          description: formatErrorMessage(err),
+        });
+      }
+    };
+    void bootstrap();
+    return () => {
+      active = false;
+    };
+  }, [bridge, showToast]);
+
+  const fetchBoardSnapshot = useCallback(async () => {
+    const token = activeSpace === "vault" ? vaultToken : "";
+    if (activeSpace === "vault" && !token) {
+      return null;
+    }
+
+    const activeFilter = buildPromptFilter(
+      activeSpace,
+      nav,
+      activeTag,
+      searchQuery,
+      sortBy,
+    );
+
+    const otherSpace: SpaceKind = activeSpace === "public" ? "vault" : "public";
+    const canLoadOtherCategories =
+      otherSpace === "public" || (vaultStatus.unlocked && Boolean(vaultToken));
+
+    const [
+      loadedCategories,
+      loadedTags,
+      loadedFilteredPrompts,
+      loadedAllActive,
+      loadedTrash,
+      loadedBoardPrompts,
+      loadedOtherCategories,
+    ] = await Promise.all([
+      bridge.categories.list(activeSpace, token),
+      bridge.tags.list(activeSpace, token),
+      bridge.prompts.list(activeFilter, token),
+      bridge.prompts.list(
+        {
+          space: activeSpace,
+          categoryId: "all",
+          onlyTrash: false,
+          tag: "",
+          query: "",
+          sortBy,
+        },
+        token,
+      ),
+      bridge.prompts.list(
+        {
+          space: activeSpace,
+          categoryId: "all",
+          onlyTrash: true,
+          tag: "",
+          query: "",
+          sortBy,
+        },
+        token,
+      ),
+      bridge.prompts.list(buildBoardFilter(activeSpace, sortBy), token),
+      canLoadOtherCategories
+        ? bridge.categories.list(otherSpace, otherSpace === "vault" ? vaultToken : "")
+        : Promise.resolve([]),
+    ]);
+
+    return {
+      loadedCategories,
+      loadedTags,
+      loadedFilteredPrompts,
+      loadedAllActive,
+      loadedTrashCount: loadedTrash.length,
+      loadedBoardPrompts,
+      loadedOtherCategories,
+    };
+  }, [
+    activeSpace,
+    vaultToken,
+    nav,
+    activeTag,
+    searchQuery,
+    sortBy,
+    vaultStatus.unlocked,
+    bridge,
+  ]);
+
+  const refreshBoard = useCallback(async () => {
+    try {
+      const snapshot = await fetchBoardSnapshot();
+      if (!snapshot) {
+        return;
+      }
+      setCategories(snapshot.loadedCategories);
+      setCustomTags(snapshot.loadedTags);
+      setPrompts(snapshot.loadedFilteredPrompts);
+      setSpaceActivePrompts(snapshot.loadedAllActive);
+      setTrashCount(snapshot.loadedTrashCount);
+      setBoardPrompts(snapshot.loadedBoardPrompts);
+      setOtherSpaceCategories(snapshot.loadedOtherCategories);
+
+      if (
+        nav.kind === "category" &&
+        !snapshot.loadedCategories.some((item) => item.id === nav.categoryId)
+      ) {
+        setNav({ kind: "all" });
+      }
+    } catch (err) {
+      if (isVaultLockedError(err)) {
+        handleSessionLocked(true);
+        setUnlockVaultOpen(true);
+      } else {
+        showToast({
+          status: "error",
+          title: "加载失败",
+          description: formatErrorMessage(err),
+        });
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchBoardSnapshot, handleSessionLocked, nav, showToast]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const syncBoard = async () => {
+      try {
+        const snapshot = await fetchBoardSnapshot();
+        if (cancelled || !snapshot) {
+          return;
+        }
+        setCategories(snapshot.loadedCategories);
+        setCustomTags(snapshot.loadedTags);
+        setPrompts(snapshot.loadedFilteredPrompts);
+        setSpaceActivePrompts(snapshot.loadedAllActive);
+        setTrashCount(snapshot.loadedTrashCount);
+        setBoardPrompts(snapshot.loadedBoardPrompts);
+        setOtherSpaceCategories(snapshot.loadedOtherCategories);
+        setLoading(false);
+      } catch (err) {
+        if (cancelled) {
+          return;
+        }
+        setLoading(false);
+        if (isVaultLockedError(err)) {
+          handleSessionLocked(true);
+          setUnlockVaultOpen(true);
+        } else {
+          showToast({
+            status: "error",
+            title: "加载失败",
+            description: formatErrorMessage(err),
+          });
+        }
+      }
+    };
+    void syncBoard();
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchBoardSnapshot, handleSessionLocked, showToast]);
+
+  const sidebarCounts = useMemo(
+    () => deriveSidebarCounts(spaceActivePrompts, trashCount),
+    [spaceActivePrompts, trashCount],
+  );
+
+  const spaceTags = useMemo(
+    () => deriveSpaceTagCounts(spaceActivePrompts),
+    [spaceActivePrompts],
+  );
+
+  const viewTitle = useMemo(
+    () => resolveNavTitle(nav, categories),
+    [nav, categories],
+  );
+
+  const effectiveVaultStatus = useMemo<VaultStatus>(
+    () => ({
+      initialized: vaultStatus.initialized,
+      unlocked: vaultStatus.unlocked && Boolean(vaultToken),
+    }),
+    [vaultStatus.initialized, vaultStatus.unlocked, vaultToken],
+  );
+
+  const openPromptEditor = (prompt: PromptItem | null) => {
+    setEditingPrompt(prompt);
+    setEditorSessionKey((prev) => prev + 1);
+    setEditorOpen(true);
+  };
+
+  const handleSwitchSpace = (nextSpace: SpaceKind) => {
+    if (nextSpace === activeSpace) {
+      return;
+    }
+    if (nextSpace === "vault") {
+      if (!effectiveVaultStatus.initialized) {
+        setSetupVaultOpen(true);
+        return;
+      }
+      if (!effectiveVaultStatus.unlocked) {
+        setUnlockVaultOpen(true);
+        return;
+      }
+    }
+    setActiveSpace(nextSpace);
+    setNav({ kind: "all" });
+    setSearchQuery("");
+    setActiveTag("");
+    setEditorOpen(false);
+    setEditingPrompt(null);
+  };
+
+  const handleCreateCategory = async (name: string) => {
+    const token = activeSpace === "vault" ? vaultToken : "";
+    try {
+      await bridge.categories.create(activeSpace, name, token);
+      await refreshBoard();
+      showToast({
+        status: "success",
+        title: "已创建",
+      });
+    } catch (err) {
+      if (isVaultLockedError(err)) {
+        handleSessionLocked(true);
+        setUnlockVaultOpen(true);
+      } else {
+        showToast({
+          status: "error",
+          title: "创建失败",
+          description: formatErrorMessage(err),
+        });
+      }
+      throw err;
+    }
+  };
+
+  const handleRenameCategory = async (id: string, name: string) => {
+    const token = activeSpace === "vault" ? vaultToken : "";
+    try {
+      await bridge.categories.rename(id, name, token);
+      await refreshBoard();
+      showToast({
+        status: "success",
+        title: "已重命名",
+      });
+    } catch (err) {
+      if (isVaultLockedError(err)) {
+        handleSessionLocked(true);
+        setUnlockVaultOpen(true);
+      } else {
+        showToast({
+          status: "error",
+          title: "重命名失败",
+          description: formatErrorMessage(err),
+        });
+      }
+      throw err;
+    }
+  };
+
+  const handleReorderCategory = async (orderedIds: string[]) => {
+    const token = activeSpace === "vault" ? vaultToken : "";
+    try {
+      await bridge.categories.reorder(activeSpace, orderedIds, token);
+      await refreshBoard();
+    } catch (err) {
+      if (isVaultLockedError(err)) {
+        handleSessionLocked(true);
+        setUnlockVaultOpen(true);
+      } else {
+        showToast({
+          status: "error",
+          title: "排序失败",
+          description: formatErrorMessage(err),
+        });
+      }
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    const token = activeSpace === "vault" ? vaultToken : "";
+
+    try {
+      if (deleteTarget.kind === "category") {
+        await bridge.categories.delete(deleteTarget.category.id, token);
+        if (
+          nav.kind === "category" &&
+          nav.categoryId === deleteTarget.category.id
+        ) {
+          setNav({ kind: "all" });
+        }
+        await refreshBoard();
+        showToast({
+          status: "success",
+          title: "已删除分类",
+        });
+      } else if (deleteTarget.kind === "prompt") {
+        await bridge.prompts.permanentDelete(deleteTarget.prompt.id, token);
+        await refreshBoard();
+        showToast({
+          status: "success",
+          title: "已删除",
+        });
+      } else if (deleteTarget.kind === "emptyTrash") {
+        await bridge.prompts.emptyTrash(deleteTarget.space, token);
+        await refreshBoard();
+        showToast({
+          status: "success",
+          title: "已清空",
+        });
+      }
+    } catch (err) {
+      if (isVaultLockedError(err)) {
+        handleSessionLocked(true);
+        setUnlockVaultOpen(true);
+      }
+      throw err;
+    }
+  };
+
+  const handleCopyPrompt = async (prompt: PromptItem) => {
+    const token = activeSpace === "vault" ? vaultToken : "";
+    try {
+      await bridge.prompts.recordCopy(prompt.id, prompt.content, token);
+      const bump = (items: PromptItem[]) =>
+        items.map((item) =>
+          item.id === prompt.id
+            ? { ...item, copyCount: item.copyCount + 1 }
+            : item,
+        );
+      setPrompts(bump);
+      setSpaceActivePrompts(bump);
+      setBoardPrompts(bump);
+      if (!windowStateRef.current.boardMode) {
+        showToast({
+          status: "success",
+          title: "已复制",
+        });
+      }
+      void refreshBoard();
+    } catch (err) {
+      if (isVaultLockedError(err)) {
+        handleSessionLocked(true);
+        setUnlockVaultOpen(true);
+      } else {
+        showToast({
+          status: "error",
+          title: "复制失败",
+          description: formatErrorMessage(err),
+        });
+      }
+      throw err;
+    }
+  };
+
+  const handleToggleBoard = async (prompt: PromptItem) => {
+    const token = activeSpace === "vault" ? vaultToken : "";
+    const optimisticNext = !prompt.inBoard;
+    const patchInBoard = (items: PromptItem[]) =>
+      items.map((item) =>
+        item.id === prompt.id ? { ...item, inBoard: optimisticNext } : item,
+      );
+    setPrompts(patchInBoard);
+    setSpaceActivePrompts(patchInBoard);
+    setBoardPrompts((prev) =>
+      optimisticNext
+        ? prev.some((item) => item.id === prompt.id)
+          ? patchInBoard(prev)
+          : [{ ...prompt, inBoard: true }, ...prev]
+        : prev.filter((item) => item.id !== prompt.id),
+    );
+    try {
+      const updated = await bridge.prompts.toggleBoard(prompt.id, token);
+      showToast({
+        status: "info",
+        title: updated.inBoard ? "已加入看板" : "已移出看板",
+      });
+      void refreshBoard();
+    } catch (err) {
+      void refreshBoard();
+      if (isVaultLockedError(err)) {
+        handleSessionLocked(true);
+        setUnlockVaultOpen(true);
+      } else {
+        showToast({
+          status: "error",
+          title: "操作失败",
+          description: formatErrorMessage(err),
+        });
+      }
+    }
+  };
+
+  const handleCreateTag = async (name: string): Promise<TagItem> => {
+    const token = activeSpace === "vault" ? vaultToken : "";
+    try {
+      const created = await bridge.tags.create(activeSpace, name, token);
+      await refreshBoard();
+      return created;
+    } catch (err) {
+      if (isVaultLockedError(err)) {
+        handleSessionLocked(true);
+        setUnlockVaultOpen(true);
+      }
+      throw err;
+    }
+  };
+
+  const handleRenameTag = async (
+    id: string,
+    newName: string,
+  ): Promise<TagItem> => {
+    const token = activeSpace === "vault" ? vaultToken : "";
+    const existing = customTags.find((item) => item.id === id);
+    try {
+      const renamed = await bridge.tags.rename(id, newName, token);
+      setCustomTags((prev) =>
+        prev.map((item) => (item.id === renamed.id ? renamed : item)),
+      );
+      const activeTagChanged = Boolean(
+        existing &&
+          activeTag &&
+          activeTag.toLowerCase() === existing.name.toLowerCase() &&
+          activeTag !== renamed.name,
+      );
+      if (activeTagChanged) {
+        setActiveTag(renamed.name);
+      } else {
+        await refreshBoard();
+      }
+      return renamed;
+    } catch (err) {
+      if (isVaultLockedError(err)) {
+        handleSessionLocked(true);
+        setUnlockVaultOpen(true);
+      }
+      throw err;
+    }
+  };
+
+  const handleDeleteTag = async (tag: TagItem): Promise<void> => {
+    const token = activeSpace === "vault" ? vaultToken : "";
+    try {
+      await bridge.tags.delete(tag.id, token);
+      setCustomTags((prev) => prev.filter((item) => item.id !== tag.id));
+      const activeTagCleared = Boolean(
+        activeTag && activeTag.toLowerCase() === tag.name.toLowerCase(),
+      );
+      if (activeTagCleared) {
+        setActiveTag("");
+      } else {
+        await refreshBoard();
+      }
+    } catch (err) {
+      if (isVaultLockedError(err)) {
+        handleSessionLocked(true);
+        setUnlockVaultOpen(true);
+      }
+      throw err;
+    }
+  };
+
+  const handleCreatePrompt = async (input: CreatePromptInput) => {
+    const token = input.space === "vault" ? vaultToken : "";
+    await bridge.prompts.create(input, token);
+    await refreshBoard();
+    showToast({
+      status: "success",
+      title: "已创建",
+    });
+  };
+
+  const handleUpdatePrompt = async (id: string, input: UpdatePromptInput) => {
+    const token = activeSpace === "vault" ? vaultToken : "";
+    await bridge.prompts.update(id, input, token);
+    await refreshBoard();
+    showToast({
+      status: "success",
+      title: "已保存",
+    });
+  };
+
+  const handleSoftDeletePrompt = async (prompt: PromptItem) => {
+    const token = activeSpace === "vault" ? vaultToken : "";
+    await bridge.prompts.softDelete(prompt.id, token);
+    await refreshBoard();
+    showToast({
+      status: "info",
+      title: "已移入回收站",
+      action: {
+        label: "撤销",
+        onClick: () => {
+          void handleRestorePrompt(prompt);
+        },
+      },
+    });
+  };
+
+  const handleRestorePrompt = async (prompt: PromptItem) => {
+    const token = activeSpace === "vault" ? vaultToken : "";
+    try {
+      await bridge.prompts.restore(prompt.id, token);
+      await refreshBoard();
+      showToast({
+        status: "success",
+        title: "已还原",
+      });
+    } catch (err) {
+      if (isVaultLockedError(err)) {
+        handleSessionLocked(true);
+        setUnlockVaultOpen(true);
+      } else {
+        showToast({
+          status: "error",
+          title: "还原失败",
+          description: formatErrorMessage(err),
+        });
+      }
+    }
+  };
+
+  const handleConfirmMoveSpace = async (
+    targetSpace: SpaceKind,
+    targetCategoryId: string | null,
+  ) => {
+    if (!moveModalState) return;
+    const { prompt } = moveModalState;
+    await bridge.prompts.moveSpace(
+      prompt.id,
+      targetSpace,
+      targetCategoryId,
+      vaultToken,
+    );
+    setEditorOpen(false);
+    setEditingPrompt(null);
+    await refreshBoard();
+    showToast({
+      status: "success",
+      title: targetSpace === "vault" ? "已移入私密" : "已移出到普通",
+    });
+  };
+
+  const handleSetupVault = async (password: string) => {
+    const { token } = await bridge.vault.setup(password);
+    vaultUnlockedRef.current = true;
+    setVaultToken(token);
+    setVaultStatus({ initialized: true, unlocked: true });
+    setActiveSpace("vault");
+    setNav({ kind: "all" });
+    setSearchQuery("");
+    setActiveTag("");
+    showToast({
+      status: "success",
+      title: "已开启私密空间",
+    });
+  };
+
+  const handleUnlockVault = async (password: string) => {
+    const { token } = await bridge.vault.unlock(password);
+    vaultUnlockedRef.current = true;
+    setVaultToken(token);
+    setVaultStatus({ initialized: true, unlocked: true });
+    setActiveSpace("vault");
+    setNav({ kind: "all" });
+    setSearchQuery("");
+    setActiveTag("");
+    showToast({
+      status: "success",
+      title: "已解锁",
+    });
+  };
+
+  const handleLockVault = async () => {
+    handleSessionLocked(true);
+    await bridge.vault.lock();
+  };
+
+  const handleChangePassword = async (
+    oldPassword: string,
+    newPassword: string,
+  ) => {
+    await bridge.vault.changePassword(oldPassword, newPassword, vaultToken);
+    showToast({
+      status: "success",
+      title: "密码已更新",
+    });
+  };
+
+  const handleResetVault = async (confirmPhrase: string) => {
+    const wasUnlocked = vaultUnlockedRef.current;
+    vaultUnlockedRef.current = false;
+    try {
+      await bridge.vault.resetAndWipe(confirmPhrase);
+    } catch (err) {
+      vaultUnlockedRef.current = wasUnlocked;
+      throw err;
+    }
+    setVaultToken("");
+    setVaultStatus({ initialized: false, unlocked: false });
+    setOtherSpaceCategories([]);
+    if (activeSpace === "vault") {
+      setActiveSpace("public");
+      setNav({ kind: "all" });
+      setSearchQuery("");
+      setActiveTag("");
+      setCustomTags([]);
+    }
+    showToast({
+      status: "info",
+      title: "已重置私密空间",
+    });
+  };
+
+  const handleUpdateSettings = async (patch: AppSettingsPatch) => {
+    try {
+      const updated = await bridge.settings.update(patch);
+      setSettings(updated);
+      if (patch.globalHotkey !== undefined) {
+        showToast({
+          status: "success",
+          title: "快捷键已更新",
+        });
+      } else if (patch.hideOnCopy !== undefined) {
+        showToast({
+          status: "info",
+          title: updated.hideOnCopy ? "已开启自动隐藏" : "已关闭自动隐藏",
+        });
+      }
+    } catch (err) {
+      showToast({
+        status: "error",
+        title: "保存失败",
+        description: formatErrorMessage(err),
+      });
+      throw err;
+    }
+  };
+
+  const handleOpenDataDir = async () => {
+    try {
+      await bridge.settings.openDataDir();
+      if (bridge.mode === "preview") {
+        showToast({
+          status: "info",
+          title: "预览模式",
+          description: settings.dataDir,
+        });
+      } else {
+        showToast({
+          status: "success",
+          title: "已打开目录",
+        });
+      }
+    } catch (err) {
+      showToast({
+        status: "error",
+        title: "打开失败",
+        description: formatErrorMessage(err),
+      });
+    }
+  };
+
+  const defaultEditorCategoryId =
+    nav.kind === "category" ? nav.categoryId : null;
+  const isTrashView = nav.kind === "trash";
+  const hasFilters = Boolean(searchQuery.trim() || activeTag);
+
+  const sidebarProps = {
+    activeSpace,
+    nav,
+    onSelectNav: (nextNav: NavSelection) => {
+      setNav(nextNav);
+      if (nextNav.kind === "trash") {
+        setActiveTag("");
+      }
+    },
+    onSwitchSpace: handleSwitchSpace,
+    counts: sidebarCounts,
+    categories,
+    vaultStatus: effectiveVaultStatus,
+    onCreateCategory: handleCreateCategory,
+    onRenameCategory: handleRenameCategory,
+    onReorderCategory: handleReorderCategory,
+    onRequestDeleteCategory: (category: CategoryItem) =>
+      setDeleteTarget({ kind: "category", category }),
+    onOpenSetupVault: () => setSetupVaultOpen(true),
+    onOpenUnlockVault: () => setUnlockVaultOpen(true),
+    onLockVault: handleLockVault,
+  };
+
+  const deleteModalProps = useMemo(() => {
+    if (!deleteTarget) {
+      return {
+        open: false,
+        title: "",
+        description: "",
+        confirmLabel: "删除",
+      };
+    }
+    if (deleteTarget.kind === "category") {
+      return {
+        open: true,
+        title: `删除分类「${deleteTarget.category.name}」？`,
+        description: "该分类下的条目将转入未分类。",
+        confirmLabel: "删除",
+      };
+    }
+    if (deleteTarget.kind === "prompt") {
+      return {
+        open: true,
+        title: `彻底删除「${deleteTarget.prompt.title}」？`,
+        description: "删除后无法恢复。",
+        confirmLabel: "删除",
+      };
+    }
+    return {
+      open: true,
+      title: "清空回收站？",
+      description: "将永久删除回收站内全部条目。",
+      confirmLabel: "清空",
+    };
+  }, [deleteTarget]);
+
+  const enableGridLayout =
+    !reducedMotion && prompts.length <= MAX_ANIMATED_GRID_LAYOUT_ITEMS;
 
   return (
-    <main className="min-h-screen bg-background p-8 text-foreground">
-      <div className="mx-auto max-w-3xl space-y-6">
-        <header className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <Sparkles className="h-5 w-5" />
-            <h1 className="text-xl font-semibold tracking-tight">
-              Vocabulary Board
-            </h1>
-          </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
-            <Lock className="h-3.5 w-3.5" />
-            Wails v3 + SQLite + beUI Skeleton
-          </span>
-        </header>
+    <LocaleProvider locale="zh-CN" messages={LOCALE_MESSAGES}>
+      <TooltipProvider>
+        <AnimatePresence mode="wait" initial={false}>
+          {windowState.boardMode ? (
+            <motion.div
+              key="board-mode"
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.988 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.988 }}
+              transition={{
+                duration: motionTokens.duration.fast,
+                ease: [...motionTokens.ease.standard],
+              }}
+            >
+              <CompactBoardView
+                activeSpace={activeSpace}
+                viewTitle={viewTitle}
+                prompts={boardPrompts}
+                loading={loading}
+                pinned={windowState.pinned}
+                isPreviewMode={bridge.mode === "preview"}
+                onTogglePin={() => void handleToggleBoardPin()}
+                onExitBoard={() => void handleExitBoardMode()}
+                onCopy={handleCopyPrompt}
+              />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="workspace-mode"
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.992 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.992 }}
+              transition={{
+                duration: motionTokens.duration.fast,
+                ease: [...motionTokens.ease.standard],
+              }}
+              className="flex min-h-screen flex-col overflow-x-clip bg-background text-foreground"
+            >
+              <TopBar
+                activeSpace={activeSpace}
+                vaultStatus={effectiveVaultStatus}
+                query={searchQuery}
+                onQueryChange={setSearchQuery}
+                searchInputRef={searchInputRef}
+                theme={settings.theme}
+                onCycleTheme={() => {
+                  void handleUpdateSettings({
+                    theme: getNextThemeMode(settings.theme),
+                  }).catch(() => {});
+                }}
+                onEnterBoardMode={() => void handleEnterBoardMode()}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onOpenMobileMenu={() => setMobileDrawerOpen(true)}
+                onSwitchSpace={handleSwitchSpace}
+                onOpenUnlockOrSetupVault={() => {
+                  if (!effectiveVaultStatus.initialized) {
+                    setSetupVaultOpen(true);
+                  } else {
+                    setUnlockVaultOpen(true);
+                  }
+                }}
+              />
 
-        <SurfaceCard className="p-5">
-          <p className="text-sm font-medium">骨架已就绪</p>
-          <p className="mt-2 text-sm text-muted-foreground">{SAMPLE_PROMPT}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {vars.map((name) => (
-              <span
-                key={name}
-                className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground"
+              <div className="mx-auto flex w-full max-w-[1480px] flex-1">
+                <aside
+                  aria-label="分类与空间导航"
+                  className="hidden w-64 shrink-0 border-r border-border bg-background md:block lg:w-72"
+                >
+                  <div className="sticky top-[61px] h-[calc(100vh-61px)]">
+                    <SidebarNav {...sidebarProps} />
+                  </div>
+                </aside>
+
+                <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-8">
+                  <div className="space-y-5">
+                    <WorkspaceToolbar
+                      activeSpace={activeSpace}
+                      viewTitle={viewTitle}
+                      promptCount={prompts.length}
+                      isTrashView={isTrashView}
+                      sortBy={sortBy}
+                      onSortChange={setSortBy}
+                      spaceTags={spaceTags}
+                      activeTag={activeTag}
+                      onSelectTag={setActiveTag}
+                      query={searchQuery}
+                      onClearFilters={() => {
+                        setSearchQuery("");
+                        setActiveTag("");
+                      }}
+                      onCreatePrompt={() => openPromptEditor(null)}
+                      onRequestEmptyTrash={() =>
+                        setDeleteTarget({ kind: "emptyTrash", space: activeSpace })
+                      }
+                      onOpenChangePassword={() => setChangePasswordOpen(true)}
+                      onLockVault={handleLockVault}
+                      onSwitchToPublic={() => handleSwitchSpace("public")}
+                    />
+
+                    <AnimatePresence mode="wait" initial={false}>
+                      {loading ? (
+                        <motion.div
+                          key="loading"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                          transition={{
+                            duration: motionTokens.duration.exit,
+                            ease: [...motionTokens.ease.standard],
+                          }}
+                          aria-busy="true"
+                          aria-label="正在加载提示词"
+                          className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+                        >
+                          {[0, 1, 2].map((item) => (
+                            <div
+                              key={item}
+                              className="h-44 animate-pulse rounded-2xl border border-border bg-card p-4"
+                            />
+                          ))}
+                        </motion.div>
+                      ) : prompts.length === 0 ? (
+                        <motion.section
+                          key="empty"
+                          initial={
+                            reducedMotion
+                              ? { opacity: 0 }
+                              : { opacity: 0, y: 6, scale: 0.99 }
+                          }
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={
+                            reducedMotion
+                              ? { opacity: 0 }
+                              : { opacity: 0, y: -4, scale: 0.99 }
+                          }
+                          transition={{
+                            duration: motionTokens.duration.standard,
+                            ease: [...motionTokens.ease.enter],
+                          }}
+                          className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-background px-6 py-14 text-center"
+                        >
+                          <span className="inline-flex size-12 items-center justify-center rounded-full bg-card text-muted-foreground">
+                            {isTrashView ? (
+                              <AppIcon icon={Trash} size={22} className="size-5" />
+                            ) : hasFilters ? (
+                              <AppIcon icon={Search} size={22} className="size-5" />
+                            ) : (
+                              <AppIcon icon={FileText} size={22} className="size-5" />
+                            )}
+                          </span>
+                          <h3 className="font-display mt-3 text-base font-medium tracking-tight text-foreground">
+                            {isTrashView
+                              ? "回收站为空"
+                              : hasFilters
+                                ? "无匹配项"
+                                : "暂无内容"}
+                          </h3>
+                          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                            {hasFilters ? (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setSearchQuery("");
+                                  setActiveTag("");
+                                }}
+                              >
+                                重置
+                              </Button>
+                            ) : null}
+                            {!isTrashView ? (
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                onClick={() => openPromptEditor(null)}
+                              >
+                                <AppIcon icon={Plus} size={14} className="size-3.5" />
+                                新建
+                              </Button>
+                            ) : null}
+                          </div>
+                        </motion.section>
+                      ) : (
+                        <LayoutGroup id="prompt-grid">
+                          <motion.section
+                            key="grid"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            transition={{
+                              duration: motionTokens.duration.fast,
+                              ease: [...motionTokens.ease.standard],
+                            }}
+                            aria-label="提示词卡片网格"
+                            className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+                          >
+                            <AnimatePresence mode="popLayout" initial={false}>
+                              {prompts.map((prompt, index) => {
+                                const staggerDelay = reducedMotion
+                                  ? 0
+                                  : Math.min(index * motionTokens.stagger.item, 0.16);
+                                return (
+                                  <motion.div
+                                    key={prompt.id}
+                                    layout={enableGridLayout ? "position" : false}
+                                    initial={
+                                      reducedMotion
+                                        ? { opacity: 0 }
+                                        : { opacity: 0, y: 8, scale: 0.985 }
+                                    }
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={
+                                      reducedMotion
+                                        ? {
+                                            opacity: 0,
+                                            transition: { duration: 0.1 },
+                                          }
+                                        : {
+                                            opacity: 0,
+                                            scale: 0.97,
+                                            transition: {
+                                              duration: motionTokens.duration.exit,
+                                              ease: [...motionTokens.ease.standard],
+                                            },
+                                          }
+                                    }
+                                    transition={{
+                                      layout: motionTokens.spring.smooth,
+                                      opacity: {
+                                        duration: motionTokens.duration.standard,
+                                        ease: [...motionTokens.ease.enter],
+                                        delay: staggerDelay,
+                                      },
+                                      y: {
+                                        ...motionTokens.spring.smooth,
+                                        delay: staggerDelay,
+                                      },
+                                      scale: {
+                                        ...motionTokens.spring.smooth,
+                                        delay: staggerDelay,
+                                      },
+                                    }}
+                                    className="flex flex-col"
+                                  >
+                                    <PromptCard
+                                      prompt={prompt}
+                                      categoryName={resolveCategoryLabel(
+                                        prompt.categoryId,
+                                        categories,
+                                      )}
+                                      isTrashView={isTrashView}
+                                      onEdit={openPromptEditor}
+                                      onCopy={handleCopyPrompt}
+                                      onToggleBoard={handleToggleBoard}
+                                      onRestore={handleRestorePrompt}
+                                      onRequestPermanentDelete={(selected) =>
+                                        setDeleteTarget({
+                                          kind: "prompt",
+                                          prompt: selected,
+                                        })
+                                      }
+                                    />
+                                  </motion.div>
+                                );
+                              })}
+                            </AnimatePresence>
+                          </motion.section>
+                        </LayoutGroup>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </main>
+              </div>
+
+              <Drawer
+                open={mobileDrawerOpen}
+                onOpenChange={setMobileDrawerOpen}
+                side="left"
+                ariaLabel="导航侧边栏"
+                className="w-[290px] max-w-[85vw] bg-background"
               >
-                {`{{${name}}}`}
-              </span>
-            ))}
-          </div>
-        </SurfaceCard>
-      </div>
-    </main>
+                <SidebarNav
+                  {...sidebarProps}
+                  onNavigateComplete={() => setMobileDrawerOpen(false)}
+                />
+              </Drawer>
+
+              <PromptEditorModal
+                open={editorOpen}
+                editorSessionKey={editorSessionKey}
+                onOpenChange={setEditorOpen}
+                prompt={editingPrompt}
+                space={activeSpace}
+                defaultCategoryId={defaultEditorCategoryId}
+                categories={categories}
+                customTags={customTags}
+                vaultUnlocked={effectiveVaultStatus.unlocked}
+                onCreate={handleCreatePrompt}
+                onUpdate={handleUpdatePrompt}
+                onSoftDelete={handleSoftDeletePrompt}
+                onRequestMoveSpace={(prompt, targetSpace) =>
+                  setMoveModalState({ prompt, targetSpace })
+                }
+                onCreateTag={handleCreateTag}
+                onRenameTag={handleRenameTag}
+                onDeleteTag={handleDeleteTag}
+              />
+
+              <MoveSpaceModal
+                open={moveModalState !== null}
+                onOpenChange={(open) => {
+                  if (!open) {
+                    setMoveModalState(null);
+                  }
+                }}
+                prompt={moveModalState?.prompt ?? null}
+                targetSpace={moveModalState?.targetSpace ?? "vault"}
+                targetCategories={otherSpaceCategories}
+                onConfirmMove={handleConfirmMoveSpace}
+              />
+
+              <ConfirmDeleteModal
+                open={deleteModalProps.open}
+                onOpenChange={(open) => {
+                  if (!open) {
+                    setDeleteTarget(null);
+                  }
+                }}
+                title={deleteModalProps.title}
+                description={deleteModalProps.description}
+                confirmLabel={deleteModalProps.confirmLabel}
+                onConfirm={handleConfirmDelete}
+              />
+
+              <SetupVaultModal
+                open={setupVaultOpen}
+                onOpenChange={setSetupVaultOpen}
+                onSetup={handleSetupVault}
+              />
+
+              <UnlockVaultModal
+                open={unlockVaultOpen}
+                onOpenChange={setUnlockVaultOpen}
+                onUnlock={handleUnlockVault}
+                onForgotPassword={() => setResetVaultOpen(true)}
+              />
+
+              <ChangePasswordModal
+                open={changePasswordOpen}
+                onOpenChange={setChangePasswordOpen}
+                onChangePassword={handleChangePassword}
+              />
+
+              <ResetVaultModal
+                open={resetVaultOpen}
+                onOpenChange={setResetVaultOpen}
+                onResetAndWipe={handleResetVault}
+              />
+
+              <SettingsModal
+                open={settingsOpen}
+                onOpenChange={setSettingsOpen}
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                onOpenDataDir={handleOpenDataDir}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <ToastStack label="通知消息" position="bottom-right" />
+      </TooltipProvider>
+    </LocaleProvider>
+  );
+}
+
+export function App() {
+  return (
+    <MotionConfig reducedMotion="user">
+      <ToastStackProvider duration={3600} limit={4}>
+        <AppWorkspace />
+      </ToastStackProvider>
+    </MotionConfig>
   );
 }

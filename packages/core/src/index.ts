@@ -1,14 +1,16 @@
 export type {
   AppSettings,
+  AppSettingsPatch,
   CategoryItem,
+  CreatePromptInput,
+  PromptFilter,
   PromptItem,
   PromptSortBy,
   SpaceKind,
+  TagItem,
   ThemeMode,
+  UpdatePromptInput,
+  VaultAuthResult,
   VaultStatus,
+  WindowState,
 } from "./types/prompt";
-
-export {
-  extractTemplateVariables,
-  renderTemplate,
-} from "./template/variables";
