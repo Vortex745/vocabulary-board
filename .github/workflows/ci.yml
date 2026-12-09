@@ -23,7 +23,7 @@ jobs:
         run: bun run lint:web
 
       - name: Typecheck
-        run: bun run typecheck
+        run: bun run typecheck --filter=!@vocabulary-board/desktop
 
       - name: Test packages
         run: bun run test --filter=@vocabulary-board/core

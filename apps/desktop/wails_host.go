@@ -26,6 +26,18 @@ func (o wailsWindowOps) Size() (int, int) {
 	return o.win.Size()
 }
 
+func (o wailsWindowOps) IsMaximised() bool {
+	return o.win.IsMaximised()
+}
+
+func (o wailsWindowOps) Maximise() {
+	o.win.Maximise()
+}
+
+func (o wailsWindowOps) UnMaximise() {
+	o.win.UnMaximise()
+}
+
 func (o wailsWindowOps) SetMinSize(width, height int) {
 	o.win.SetMinSize(width, height)
 }

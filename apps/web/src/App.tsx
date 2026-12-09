@@ -25,6 +25,7 @@ import {
   Drawer,
   LocaleProvider,
   motionTokens,
+  ScrollArea,
   ToastStack,
   ToastStackProvider,
   TooltipProvider,
@@ -126,6 +127,17 @@ function AppWorkspace() {
   const [windowState, setWindowState] =
     useState<WindowState>(DEFAULT_WINDOW_STATE);
   const windowStateRef = useRef<WindowState>(DEFAULT_WINDOW_STATE);
+  const [isMaximised, setIsMaximised] = useState(false);
+
+  const showWindowControls = useMemo(() => {
+    if (bridge.mode === "wails") {
+      return true;
+    }
+    if (typeof window === "undefined") {
+      return false;
+    }
+    return new URLSearchParams(window.location.search).get("chrome") === "desktop";
+  }, [bridge.mode]);
 
   useEffect(() => {
     activeSpaceRef.current = activeSpace;
@@ -216,6 +228,7 @@ function AppWorkspace() {
       const next = await bridge.window.enterBoardMode();
       windowStateRef.current = next;
       setWindowState(next);
+      void bridge.window.isMaximised().then(setIsMaximised).catch(() => {});
     } catch (err) {
       showToast({
         status: "error",
@@ -230,6 +243,7 @@ function AppWorkspace() {
       const next = await bridge.window.exitBoardMode();
       windowStateRef.current = next;
       setWindowState(next);
+      void bridge.window.isMaximised().then(setIsMaximised).catch(() => {});
     } catch (err) {
       showToast({
         status: "error",
@@ -238,6 +252,21 @@ function AppWorkspace() {
       });
     }
   }, [bridge, showToast]);
+
+  const handleMinimiseWindow = useCallback(() => {
+    void bridge.window.minimise().catch(() => {});
+  }, [bridge]);
+
+  const handleToggleMaximiseWindow = useCallback(() => {
+    void bridge.window
+      .toggleMaximise()
+      .then((nextMaximised) => setIsMaximised(nextMaximised))
+      .catch(() => {});
+  }, [bridge]);
+
+  const handleCloseWindow = useCallback(() => {
+    void bridge.window.close().catch(() => {});
+  }, [bridge]);
 
   const handleToggleBoardPin = useCallback(async () => {
     try {
@@ -271,6 +300,8 @@ function AppWorkspace() {
       root.classList.toggle("dark", isDark);
     };
 
+    void bridge.window.syncTheme(isDark).catch(() => {});
+
     if (!themeAppliedRef.current) {
       themeAppliedRef.current = true;
       applyClass();
@@ -290,7 +321,7 @@ function AppWorkspace() {
     } else {
       applyClass();
     }
-  }, [settings.theme, systemPrefersDark, reducedMotion]);
+  }, [bridge, settings.theme, systemPrefersDark, reducedMotion]);
 
   useEffect(() => {
     const onGlobalKeyDown = (event: KeyboardEvent) => {
@@ -339,21 +370,33 @@ function AppWorkspace() {
   }, [bridge, showToast]);
 
   useEffect(() => {
+    return bridge.subscribeWindowMaximised((maximised) => {
+      setIsMaximised(maximised);
+    });
+  }, [bridge]);
+
+  useEffect(() => {
     let active = true;
     const bootstrap = async () => {
       try {
-        const [loadedSettings, loadedVaultStatus, loadedWindowState] =
-          await Promise.all([
-            bridge.settings.get(),
-            bridge.vault.status(),
-            bridge.window.getState(),
-          ]);
+        const [
+          loadedSettings,
+          loadedVaultStatus,
+          loadedWindowState,
+          loadedMaximised,
+        ] = await Promise.all([
+          bridge.settings.get(),
+          bridge.vault.status(),
+          bridge.window.getState(),
+          bridge.window.isMaximised().catch(() => false),
+        ]);
         if (!active) return;
         vaultUnlockedRef.current = loadedVaultStatus.unlocked;
         windowStateRef.current = loadedWindowState;
         setSettings(loadedSettings);
         setVaultStatus(loadedVaultStatus);
         setWindowState(loadedWindowState);
+        setIsMaximised(loadedMaximised);
         if (loadedWindowState.boardMode) {
           setNav((prev) => resolveBoardModeNav(prev));
         }
@@ -1120,8 +1163,10 @@ function AppWorkspace() {
                 loading={loading}
                 pinned={windowState.pinned}
                 isPreviewMode={bridge.mode === "preview"}
+                showWindowControls={showWindowControls}
                 onTogglePin={() => void handleToggleBoardPin()}
                 onExitBoard={() => void handleExitBoardMode()}
+                onCloseWindow={handleCloseWindow}
                 onCopy={handleCopyPrompt}
               />
             </motion.div>
@@ -1135,7 +1180,7 @@ function AppWorkspace() {
                 duration: motionTokens.duration.fast,
                 ease: [...motionTokens.ease.standard],
               }}
-              className="flex min-h-screen flex-col overflow-x-clip bg-background text-foreground"
+              className="flex h-screen w-full flex-col overflow-hidden bg-background text-foreground"
             >
               <TopBar
                 activeSpace={activeSpace}
@@ -1160,20 +1205,28 @@ function AppWorkspace() {
                     setUnlockVaultOpen(true);
                   }
                 }}
+                showWindowControls={showWindowControls}
+                isMaximised={isMaximised}
+                onMinimiseWindow={handleMinimiseWindow}
+                onToggleMaximiseWindow={handleToggleMaximiseWindow}
+                onCloseWindow={handleCloseWindow}
               />
 
-              <div className="mx-auto flex w-full max-w-[1480px] flex-1">
+              <div className="flex min-h-0 w-full flex-1 overflow-hidden">
                 <aside
                   aria-label="分类与空间导航"
-                  className="hidden w-64 shrink-0 border-r border-border bg-background md:block lg:w-72"
+                  className="hidden h-full w-64 shrink-0 border-r border-border bg-background md:block lg:w-72"
                 >
-                  <div className="sticky top-[61px] h-[calc(100vh-61px)]">
-                    <SidebarNav {...sidebarProps} />
-                  </div>
+                  <SidebarNav {...sidebarProps} />
                 </aside>
 
-                <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-8">
-                  <div className="space-y-5">
+                <ScrollArea
+                  fade={0}
+                  className="min-h-0 min-w-0 flex-1"
+                  viewportClassName="px-4 py-5 sm:px-6 lg:px-8"
+                  label="工作区主内容"
+                >
+                  <main className="mx-auto w-full max-w-[1200px] space-y-5">
                     <WorkspaceToolbar
                       activeSpace={activeSpace}
                       viewTitle={viewTitle}
@@ -1369,8 +1422,8 @@ function AppWorkspace() {
                         </LayoutGroup>
                       )}
                     </AnimatePresence>
-                  </div>
-                </main>
+                  </main>
+                </ScrollArea>
               </div>
 
               <Drawer

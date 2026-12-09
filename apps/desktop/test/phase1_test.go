@@ -45,6 +45,9 @@ type spyHideOnlyOps struct {
 func (o spyHideOnlyOps) Size() (int, int) {
 	return service.NormalDefaultWidth, service.NormalDefaultHeight
 }
+func (o spyHideOnlyOps) IsMaximised() bool     { return false }
+func (o spyHideOnlyOps) Maximise()             {}
+func (o spyHideOnlyOps) UnMaximise()           {}
 func (o spyHideOnlyOps) SetMinSize(int, int)   {}
 func (o spyHideOnlyOps) SetSize(int, int)      {}
 func (o spyHideOnlyOps) SetResizable(bool)     {}

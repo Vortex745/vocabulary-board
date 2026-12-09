@@ -10,24 +10,29 @@ import (
 )
 
 type fakeWindowOps struct {
-	width       int
-	height      int
-	minWidth    int
-	minHeight   int
-	resizable   bool
-	alwaysOnTop bool
-	hideCount   int
-	calls       []string
+	width         int
+	height        int
+	restoredWidth int
+	restoredHeight int
+	minWidth      int
+	minHeight     int
+	resizable     bool
+	alwaysOnTop   bool
+	maximised     bool
+	hideCount     int
+	calls         []string
 }
 
 func newFakeWindowOps(width, height int) *fakeWindowOps {
 	return &fakeWindowOps{
-		width:       width,
-		height:      height,
-		minWidth:    service.NormalMinWidth,
-		minHeight:   service.NormalMinHeight,
-		resizable:   true,
-		alwaysOnTop: false,
+		width:          width,
+		height:         height,
+		restoredWidth:  width,
+		restoredHeight: height,
+		minWidth:       service.NormalMinWidth,
+		minHeight:      service.NormalMinHeight,
+		resizable:      true,
+		alwaysOnTop:    false,
 	}
 }
 
@@ -37,6 +42,30 @@ func (f *fakeWindowOps) resetCalls() {
 
 func (f *fakeWindowOps) Size() (int, int) {
 	return f.width, f.height
+}
+
+func (f *fakeWindowOps) IsMaximised() bool {
+	return f.maximised
+}
+
+func (f *fakeWindowOps) Maximise() {
+	f.calls = append(f.calls, "Maximise()")
+	if !f.maximised {
+		f.restoredWidth = f.width
+		f.restoredHeight = f.height
+		f.maximised = true
+		f.width = 1920
+		f.height = 1040
+	}
+}
+
+func (f *fakeWindowOps) UnMaximise() {
+	f.calls = append(f.calls, "UnMaximise()")
+	if f.maximised {
+		f.maximised = false
+		f.width = f.restoredWidth
+		f.height = f.restoredHeight
+	}
 }
 
 func (f *fakeWindowOps) SetMinSize(width, height int) {
@@ -173,6 +202,60 @@ func TestWindowControllerEnterPinUnpinAndExitFlow(t *testing.T) {
 	}
 	if ops.width != 1240 || ops.height != 820 || ops.minWidth != 840 || ops.minHeight != 560 || !ops.resizable || ops.alwaysOnTop {
 		t.Fatalf("unexpected window state after exiting pinned board: %+v", ops)
+	}
+}
+
+func TestWindowControllerEnterAndExitFromMaximisedState(t *testing.T) {
+	ctrl := service.NewWindowController()
+	ops := newFakeWindowOps(1280, 840)
+	ops.Maximise()
+	ops.resetCalls()
+
+	got := ctrl.EnterBoardMode(ops)
+	if got != (model.WindowState{BoardMode: true, Pinned: false}) {
+		t.Fatalf("expected unlocked board state, got %+v", got)
+	}
+	wantEnterCalls := []string{
+		"UnMaximise()",
+		"SetMinSize(260,360)",
+		"SetAlwaysOnTop(false)",
+		"SetResizable(true)",
+		"SetSize(315,513)",
+	}
+	if !slices.Equal(ops.calls, wantEnterCalls) {
+		t.Fatalf("unexpected EnterBoardMode-from-maximised calls:\nwant: %v\ngot:  %v", wantEnterCalls, ops.calls)
+	}
+	if ops.maximised || ops.width != 315 || ops.height != 513 {
+		t.Fatalf("expected unmaximised 315x513 board window, got %+v", ops)
+	}
+
+	ops.resetCalls()
+	got = ctrl.ExitBoardMode(ops)
+	if got != (model.WindowState{BoardMode: false, Pinned: false}) {
+		t.Fatalf("expected normal state after ExitBoardMode, got %+v", got)
+	}
+	wantExitCalls := []string{
+		"SetAlwaysOnTop(false)",
+		"SetResizable(true)",
+		"SetSize(1280,840)",
+		"SetMinSize(840,560)",
+		"Maximise()",
+	}
+	if !slices.Equal(ops.calls, wantExitCalls) {
+		t.Fatalf("unexpected ExitBoardMode-to-maximised calls:\nwant: %v\ngot:  %v", wantExitCalls, ops.calls)
+	}
+	if !ops.maximised || ops.restoredWidth != 1280 || ops.restoredHeight != 840 {
+		t.Fatalf("expected maximised state restored over 1280x840, got %+v", ops)
+	}
+
+	// Next enter/exit after unmaximising must not re-maximise.
+	ops.UnMaximise()
+	ops.resetCalls()
+	ctrl.EnterBoardMode(ops)
+	ops.resetCalls()
+	ctrl.ExitBoardMode(ops)
+	if ops.maximised {
+		t.Fatalf("expected normal unmaximised exit, got %+v", ops)
 	}
 }
 

@@ -23,6 +23,7 @@ import {
   Pin,
   SquareArrowUpRight,
 } from "kubai-icons-react/line";
+import { WindowControls } from "../workspace/WindowControls";
 
 const MAX_ANIMATED_BOARD_LAYOUT_ITEMS = 48;
 
@@ -33,8 +34,10 @@ export interface CompactBoardViewProps {
   loading: boolean;
   pinned: boolean;
   isPreviewMode: boolean;
+  showWindowControls: boolean;
   onTogglePin: () => void;
   onExitBoard: () => void;
+  onCloseWindow: () => void;
   onCopy: (prompt: PromptItem) => Promise<void>;
 }
 
@@ -45,8 +48,10 @@ export function CompactBoardView({
   loading,
   pinned,
   isPreviewMode,
+  showWindowControls,
   onTogglePin,
   onExitBoard,
+  onCloseWindow,
   onCopy,
 }: CompactBoardViewProps) {
   const reduced = useReducedMotion() ?? false;
@@ -82,7 +87,12 @@ export function CompactBoardView({
 
   const boardBody = (
     <>
-      <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
+      <header
+        className={cn(
+          "flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border pl-3",
+          showWindowControls ? "wails-drag pr-0" : "pr-3",
+        )}
+      >
         <div className="flex min-w-0 items-center gap-1.5">
           {activeSpace === "vault" ? (
             <AppIcon
@@ -96,46 +106,57 @@ export function CompactBoardView({
           </h1>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
-          <Tooltip content={pinned ? "取消置顶" : "置顶并锁定尺寸"} side="bottom">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={pinned ? "取消置顶" : "置顶窗口"}
-              aria-pressed={pinned}
-              onClick={onTogglePin}
-              className={cn(pinned && "text-foreground")}
-            >
-              <motion.span
-                key={pinned ? "pinned" : "unpinned"}
-                initial={
-                  reduced
-                    ? false
-                    : { scale: 0.84, rotate: pinned ? -14 : 14 }
-                }
-                animate={{ scale: 1, rotate: 0 }}
-                transition={motionTokens.spring.snappy}
-                className="inline-flex items-center justify-center"
+        <div className="flex h-full shrink-0 items-center">
+          <div
+            className={cn(
+              "wails-no-drag flex items-center gap-1",
+              showWindowControls && "pr-1",
+            )}
+          >
+            <Tooltip content={pinned ? "取消置顶" : "置顶并锁定尺寸"} side="bottom">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={pinned ? "取消置顶" : "置顶窗口"}
+                aria-pressed={pinned}
+                onClick={onTogglePin}
+                className={cn(pinned && "text-foreground")}
               >
-                <AppIcon icon={Pin} filled={pinned} size={16} className="size-4" />
-              </motion.span>
-            </Button>
-          </Tooltip>
+                <motion.span
+                  key={pinned ? "pinned" : "unpinned"}
+                  initial={
+                    reduced
+                      ? false
+                      : { scale: 0.84, rotate: pinned ? -14 : 14 }
+                  }
+                  animate={{ scale: 1, rotate: 0 }}
+                  transition={motionTokens.spring.snappy}
+                  className="inline-flex items-center justify-center"
+                >
+                  <AppIcon icon={Pin} filled={pinned} size={16} className="size-4" />
+                </motion.span>
+              </Button>
+            </Tooltip>
 
-          <Tooltip content="退出看板" side="bottom">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="退出看板模式"
-              onClick={onExitBoard}
-            >
-              <AppIcon
-                icon={SquareArrowUpRight}
-                size={16}
-                className="size-4"
-              />
-            </Button>
-          </Tooltip>
+            <Tooltip content="退出看板" side="bottom">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="退出看板模式"
+                onClick={onExitBoard}
+              >
+                <AppIcon
+                  icon={SquareArrowUpRight}
+                  size={16}
+                  className="size-4"
+                />
+              </Button>
+            </Tooltip>
+          </div>
+
+          {showWindowControls ? (
+            <WindowControls mode="board" onClose={onCloseWindow} />
+          ) : null}
         </div>
       </header>
 

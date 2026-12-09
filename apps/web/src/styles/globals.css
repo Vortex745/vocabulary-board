@@ -217,6 +217,27 @@
   }
 }
 
+.wails-drag {
+  --wails-draggable: drag;
+  user-select: none;
+}
+
+.wails-drag
+  :is(
+    button,
+    a,
+    input,
+    textarea,
+    select,
+    [role="button"],
+    [tabindex]:not([tabindex="-1"]),
+    .wails-no-drag
+  ),
+.wails-no-drag {
+  --wails-draggable: no-drag;
+  user-select: auto;
+}
+
 @layer base {
   button,
   [role="button"],

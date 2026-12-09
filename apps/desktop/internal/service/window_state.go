@@ -27,6 +27,9 @@ const (
 
 type WindowOps interface {
 	Size() (int, int)
+	IsMaximised() bool
+	Maximise()
+	UnMaximise()
 	SetMinSize(width, height int)
 	SetSize(width, height int)
 	SetResizable(resizable bool)
@@ -35,10 +38,11 @@ type WindowOps interface {
 }
 
 type WindowController struct {
-	mu          sync.Mutex
-	mode        WindowMode
-	savedWidth  int
-	savedHeight int
+	mu             sync.Mutex
+	mode           WindowMode
+	savedWidth     int
+	savedHeight    int
+	savedMaximised bool
 }
 
 func NewWindowController() *WindowController {
@@ -63,6 +67,11 @@ func (c *WindowController) EnterBoardMode(ops WindowOps) model.WindowState {
 		return c.stateLocked()
 	}
 
+	wasMaximised := ops != nil && ops.IsMaximised()
+	if wasMaximised {
+		ops.UnMaximise()
+	}
+
 	w, h := NormalDefaultWidth, NormalDefaultHeight
 	if ops != nil {
 		w, h = ops.Size()
@@ -73,6 +82,7 @@ func (c *WindowController) EnterBoardMode(ops WindowOps) model.WindowState {
 
 	c.savedWidth = w
 	c.savedHeight = h
+	c.savedMaximised = wasMaximised
 	c.mode = WindowModeBoardUnlocked
 
 	if ops != nil {
@@ -128,7 +138,9 @@ func (c *WindowController) ExitBoardMode(ops WindowOps) model.WindowState {
 	if savedW < NormalMinWidth || savedH < NormalMinHeight {
 		savedW, savedH = NormalDefaultWidth, NormalDefaultHeight
 	}
+	restoreMaximised := c.savedMaximised
 
+	c.savedMaximised = false
 	c.mode = WindowModeNormal
 
 	if ops != nil {
@@ -136,6 +148,9 @@ func (c *WindowController) ExitBoardMode(ops WindowOps) model.WindowState {
 		ops.SetResizable(true)
 		ops.SetSize(savedW, savedH)
 		ops.SetMinSize(NormalMinWidth, NormalMinHeight)
+		if restoreMaximised {
+			ops.Maximise()
+		}
 	}
 
 	return c.stateLocked()
