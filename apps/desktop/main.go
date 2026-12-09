@@ -33,7 +33,7 @@ func main() {
 		Enabled:        cfg.OTelEnabled,
 		LogDir:         cfg.LogDir,
 		ServiceName:    "vocabulary-board",
-		ServiceVersion: "0.1.0",
+		ServiceVersion: "0.1.1",
 	})
 	if telErr != nil {
 		log.Printf("init telemetry: %v", telErr)
