@@ -35,6 +35,7 @@ export interface CompactBoardViewProps {
   pinned: boolean;
   isPreviewMode: boolean;
   showWindowControls: boolean;
+  animateEntrance?: boolean;
   onTogglePin: () => void;
   onExitBoard: () => void;
   onCloseWindow: () => void;
@@ -49,6 +50,7 @@ export function CompactBoardView({
   pinned,
   isPreviewMode,
   showWindowControls,
+  animateEntrance = false,
   onTogglePin,
   onExitBoard,
   onCloseWindow,
@@ -221,9 +223,12 @@ export function CompactBoardView({
                 aria-label="看板提示词列表"
                 className="space-y-2"
               >
-                <AnimatePresence mode="popLayout" initial={false}>
-                  {prompts.map((prompt) => {
+                <AnimatePresence mode="popLayout" initial={animateEntrance}>
+                  {prompts.map((prompt, index) => {
                     const isCopied = copiedId === prompt.id;
+                    const staggerDelay = reduced
+                      ? 0
+                      : Math.min(index * 0.018, 0.09);
                     return (
                       <motion.div
                         key={prompt.id}
@@ -232,7 +237,7 @@ export function CompactBoardView({
                         initial={
                           reduced
                             ? { opacity: 0 }
-                            : { opacity: 0, y: 6, scale: 0.985 }
+                            : { opacity: 0, y: 5, scale: 0.988 }
                         }
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={
@@ -249,10 +254,18 @@ export function CompactBoardView({
                         }
                         transition={{
                           layout: motionTokens.spring.smooth,
-                          default: motionTokens.spring.smooth,
                           opacity: {
-                            duration: motionTokens.duration.fast,
-                            ease: [...motionTokens.ease.enter],
+                            duration: reduced ? 0.1 : 0.17,
+                            ease: [...motionTokens.ease.standard],
+                            delay: staggerDelay,
+                          },
+                          y: {
+                            ...motionTokens.spring.smooth,
+                            delay: staggerDelay,
+                          },
+                          scale: {
+                            ...motionTokens.spring.smooth,
+                            delay: staggerDelay,
                           },
                         }}
                       >
@@ -341,7 +354,7 @@ export function CompactBoardView({
   }
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-background text-foreground">
       {boardBody}
     </div>
   );

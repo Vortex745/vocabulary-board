@@ -130,9 +130,8 @@ export function TrayMenuView() {
   }, [effectiveDark]);
 
   const derived = useMemo(
-    () =>
-      resolveTrayMenuState(windowState, vaultStatus, settings.globalHotkey),
-    [windowState, vaultStatus, settings.globalHotkey],
+    () => resolveTrayMenuState(windowState, vaultStatus),
+    [windowState, vaultStatus],
   );
 
   const disabledFlags = useMemo(
@@ -300,11 +299,6 @@ export function TrayMenuView() {
             />
             <span className="truncate">显示主窗口</span>
           </span>
-          {derived.hotkeyLabel ? (
-            <kbd className="shrink-0 rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-muted-foreground">
-              {derived.hotkeyLabel}
-            </kbd>
-          ) : null}
         </button>
 
         <button

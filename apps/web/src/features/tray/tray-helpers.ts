@@ -7,48 +7,12 @@ export interface TrayMenuDerivedState {
   boardStatusTag: string | null;
   vaultDisabled: boolean;
   vaultStatusTag: string;
-  hotkeyLabel: string;
   headerStatusKind: "board" | "vault" | null;
-}
-
-export function formatHotkeyBadge(hotkey: string): string {
-  const trimmed = hotkey.trim();
-  if (!trimmed) {
-    return "";
-  }
-  return trimmed
-    .split("+")
-    .map((part) => {
-      const clean = part.trim();
-      if (!clean) {
-        return "";
-      }
-      const lower = clean.toLowerCase();
-      if (lower === "cmdorctrl" || lower === "ctrl" || lower === "control") {
-        return "Ctrl";
-      }
-      if (lower === "alt" || lower === "option" || lower === "optionoralt") {
-        return "Alt";
-      }
-      if (lower === "shift") {
-        return "Shift";
-      }
-      if (lower === "space") {
-        return "Space";
-      }
-      if (clean.length === 1) {
-        return clean.toUpperCase();
-      }
-      return clean.charAt(0).toUpperCase() + clean.slice(1);
-    })
-    .filter(Boolean)
-    .join("+");
 }
 
 export function resolveTrayMenuState(
   windowState: WindowState,
   vaultStatus: VaultStatus,
-  globalHotkey: string,
 ): TrayMenuDerivedState {
   const vaultUnlocked = vaultStatus.initialized && vaultStatus.unlocked;
   const vaultStatusTag = !vaultStatus.initialized
@@ -66,7 +30,6 @@ export function resolveTrayMenuState(
       : null,
     vaultDisabled: !vaultUnlocked,
     vaultStatusTag,
-    hotkeyLabel: formatHotkeyBadge(globalHotkey),
     headerStatusKind: windowState.boardMode
       ? "board"
       : vaultUnlocked

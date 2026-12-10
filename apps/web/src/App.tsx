@@ -5,6 +5,7 @@ import {
   MotionConfig,
   motion,
   useReducedMotion,
+  type Transition,
 } from "motion/react";
 import type {
   AppSettings,
@@ -86,6 +87,31 @@ const DEFAULT_WINDOW_STATE: WindowState = {
 
 const MAX_ANIMATED_GRID_LAYOUT_ITEMS = 48;
 
+type ModeTransitionPhase = "idle" | "exiting";
+type ModeTransitionDirection = "to-board" | "to-workspace";
+
+interface ModeTransitionState {
+  phase: ModeTransitionPhase;
+  direction: ModeTransitionDirection;
+}
+
+const MODE_EXIT_DURATION_MS = 55;
+const MODE_EXIT_REDUCED_MS = 45;
+const MODE_ENTER_REDUCED_DURATION_S = 0.1;
+const MODE_MORPH_EASE: [number, number, number, number] = [0.32, 0.72, 0, 1];
+const MODE_ENTER_BOARD_SPRING = {
+  type: "spring" as const,
+  stiffness: 460,
+  damping: 34,
+  mass: 0.8,
+};
+const MODE_ENTER_WORKSPACE_SPRING = {
+  type: "spring" as const,
+  stiffness: 440,
+  damping: 34,
+  mass: 0.85,
+};
+
 type ViewTransitionDocument = Document & {
   startViewTransition?: (callback: () => void) => unknown;
 };
@@ -129,6 +155,43 @@ function AppWorkspace() {
     useState<WindowState>(DEFAULT_WINDOW_STATE);
   const windowStateRef = useRef<WindowState>(DEFAULT_WINDOW_STATE);
   const [isMaximised, setIsMaximised] = useState(false);
+  const [modeTransition, setModeTransition] = useState<ModeTransitionState>({
+    phase: "idle",
+    direction: "to-workspace",
+  });
+  const [modeEntranceSeq, setModeEntranceSeq] = useState(0);
+  const modeTransitionSeqRef = useRef(0);
+  const modeTransitionTargetRef = useRef<boolean | null>(null);
+  const modeExitTimerRef = useRef<number | null>(null);
+
+  const clearModeExitTimer = useCallback(() => {
+    if (modeExitTimerRef.current !== null) {
+      window.clearTimeout(modeExitTimerRef.current);
+      modeExitTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      modeTransitionSeqRef.current += 1;
+      modeTransitionTargetRef.current = null;
+      clearModeExitTimer();
+    };
+  }, [clearModeExitTimer]);
+
+  const waitModeExit = useCallback(
+    (ms: number) =>
+      new Promise<void>((resolve) => {
+        if (modeExitTimerRef.current !== null) {
+          window.clearTimeout(modeExitTimerRef.current);
+        }
+        modeExitTimerRef.current = window.setTimeout(() => {
+          modeExitTimerRef.current = null;
+          resolve();
+        }, ms);
+      }),
+    [],
+  );
 
   const showWindowControls = useMemo(() => {
     if (bridge.mode === "wails") {
@@ -218,41 +281,110 @@ function AppWorkspace() {
   );
 
   const handleEnterBoardMode = useCallback(async () => {
+    if (modeTransitionTargetRef.current === true) {
+      return;
+    }
+    if (windowStateRef.current.boardMode) {
+      // Mid-exit interruption: cancel leaving board mode and settle back smoothly.
+      modeTransitionSeqRef.current += 1;
+      modeTransitionTargetRef.current = null;
+      clearModeExitTimer();
+      setModeTransition({ phase: "idle", direction: "to-board" });
+      return;
+    }
+
+    const seq = ++modeTransitionSeqRef.current;
+    modeTransitionTargetRef.current = true;
+    clearModeExitTimer();
+
     setMobileDrawerOpen(false);
     setEditorOpen(false);
     setEditingPrompt(null);
     setSettingsOpen(false);
     setMoveModalState(null);
     setDeleteTarget(null);
-    setNav((prev) => resolveBoardModeNav(prev));
+    setModeTransition({ phase: "exiting", direction: "to-board" });
+
+    await waitModeExit(
+      reducedMotion ? MODE_EXIT_REDUCED_MS : MODE_EXIT_DURATION_MS,
+    );
+    if (modeTransitionSeqRef.current !== seq) {
+      return;
+    }
+
     try {
       const next = await bridge.window.enterBoardMode();
+      if (modeTransitionSeqRef.current !== seq) {
+        return;
+      }
       windowStateRef.current = next;
+      modeTransitionTargetRef.current = null;
+      setNav((prev) => resolveBoardModeNav(prev));
       setWindowState(next);
+      setModeEntranceSeq((prev) => prev + 1);
+      setModeTransition({ phase: "idle", direction: "to-board" });
       void bridge.window.isMaximised().then(setIsMaximised).catch(() => {});
     } catch (err) {
+      if (modeTransitionSeqRef.current === seq) {
+        modeTransitionTargetRef.current = null;
+        setModeTransition({ phase: "idle", direction: "to-workspace" });
+      }
       showToast({
         status: "error",
         title: "切换失败",
         description: formatErrorMessage(err),
       });
     }
-  }, [bridge, showToast]);
+  }, [bridge, clearModeExitTimer, reducedMotion, showToast, waitModeExit]);
 
   const handleExitBoardMode = useCallback(async () => {
+    if (modeTransitionTargetRef.current === false) {
+      return;
+    }
+    if (!windowStateRef.current.boardMode) {
+      // Mid-exit interruption: cancel leaving workspace and settle back smoothly.
+      modeTransitionSeqRef.current += 1;
+      modeTransitionTargetRef.current = null;
+      clearModeExitTimer();
+      setModeTransition({ phase: "idle", direction: "to-workspace" });
+      return;
+    }
+
+    const seq = ++modeTransitionSeqRef.current;
+    modeTransitionTargetRef.current = false;
+    clearModeExitTimer();
+    setModeTransition({ phase: "exiting", direction: "to-workspace" });
+
+    await waitModeExit(
+      reducedMotion ? MODE_EXIT_REDUCED_MS : MODE_EXIT_DURATION_MS,
+    );
+    if (modeTransitionSeqRef.current !== seq) {
+      return;
+    }
+
     try {
       const next = await bridge.window.exitBoardMode();
+      if (modeTransitionSeqRef.current !== seq) {
+        return;
+      }
       windowStateRef.current = next;
+      modeTransitionTargetRef.current = null;
       setWindowState(next);
+      setModeEntranceSeq((prev) => prev + 1);
+      setModeTransition({ phase: "idle", direction: "to-workspace" });
       void bridge.window.isMaximised().then(setIsMaximised).catch(() => {});
     } catch (err) {
+      if (modeTransitionSeqRef.current === seq) {
+        modeTransitionTargetRef.current = null;
+        setModeTransition({ phase: "idle", direction: "to-board" });
+      }
       showToast({
         status: "error",
         title: "切换失败",
         description: formatErrorMessage(err),
       });
     }
-  }, [bridge, showToast]);
+  }, [bridge, clearModeExitTimer, reducedMotion, showToast, waitModeExit]);
 
   const handleMinimiseWindow = useCallback(() => {
     void bridge.window.minimise().catch(() => {});
@@ -347,7 +479,9 @@ function AppWorkspace() {
 
   useEffect(() => {
     return bridge.subscribeToggleBoardMode(() => {
-      if (windowStateRef.current.boardMode) {
+      const effectiveBoardMode =
+        modeTransitionTargetRef.current ?? windowStateRef.current.boardMode;
+      if (effectiveBoardMode) {
         void handleExitBoardMode();
       } else {
         void handleEnterBoardMode();
@@ -1142,20 +1276,62 @@ function AppWorkspace() {
   const enableGridLayout =
     !reducedMotion && prompts.length <= MAX_ANIMATED_GRID_LAYOUT_ITEMS;
 
+  const modeTransformOrigin =
+    bridge.mode === "preview" ? "center" : "top right";
+  const modeExitDurationS =
+    (reducedMotion ? MODE_EXIT_REDUCED_MS : MODE_EXIT_DURATION_MS) / 1000;
+  const boardEnteringPose = reducedMotion
+    ? { opacity: 0, scale: 1, y: 0 }
+    : { opacity: 0, scale: 1.032, y: -4 };
+  const boardExitingPose = reducedMotion
+    ? { opacity: 0, scale: 1, y: 0 }
+    : { opacity: 0, scale: 1.024, y: -2 };
+  const workspaceEnteringPose = reducedMotion
+    ? { opacity: 0, scale: 1, y: 0 }
+    : { opacity: 0, scale: 0.97, y: 4 };
+  const workspaceExitingPose = reducedMotion
+    ? { opacity: 0, scale: 1, y: 0 }
+    : { opacity: 0, scale: 0.976, y: -3 };
+  const settledModePose = { opacity: 1, scale: 1, y: 0 };
+  const isModeExiting = modeTransition.phase === "exiting";
+  const boardTransition: Transition = isModeExiting
+    ? { duration: modeExitDurationS, ease: MODE_MORPH_EASE }
+    : reducedMotion
+      ? { duration: MODE_ENTER_REDUCED_DURATION_S, ease: [...motionTokens.ease.standard] }
+      : {
+          scale: MODE_ENTER_BOARD_SPRING,
+          y: MODE_ENTER_BOARD_SPRING,
+          opacity: { duration: 0.14, ease: [...motionTokens.ease.standard] },
+        };
+  const workspaceTransition: Transition = isModeExiting
+    ? { duration: modeExitDurationS, ease: MODE_MORPH_EASE }
+    : reducedMotion
+      ? { duration: MODE_ENTER_REDUCED_DURATION_S, ease: [...motionTokens.ease.standard] }
+      : {
+          scale: MODE_ENTER_WORKSPACE_SPRING,
+          y: MODE_ENTER_WORKSPACE_SPRING,
+          opacity: { duration: 0.15, ease: [...motionTokens.ease.standard] },
+        };
+
   return (
     <LocaleProvider locale="zh-CN" messages={LOCALE_MESSAGES}>
       <TooltipProvider>
-        <AnimatePresence mode="wait" initial={false}>
+        <div className="h-screen w-full overflow-hidden bg-background text-foreground">
           {windowState.boardMode ? (
             <motion.div
               key="board-mode"
-              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.988 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.988 }}
-              transition={{
-                duration: motionTokens.duration.fast,
-                ease: [...motionTokens.ease.standard],
+              initial={modeEntranceSeq > 0 ? boardEnteringPose : false}
+              animate={isModeExiting ? boardExitingPose : settledModePose}
+              transition={boardTransition}
+              style={{
+                transformOrigin: modeTransformOrigin,
+                willChange: isModeExiting ? "transform, opacity" : undefined,
               }}
+              className={
+                isModeExiting
+                  ? "pointer-events-none h-full w-full"
+                  : "h-full w-full"
+              }
             >
               <CompactBoardView
                 activeSpace={activeSpace}
@@ -1165,6 +1341,7 @@ function AppWorkspace() {
                 pinned={windowState.pinned}
                 isPreviewMode={bridge.mode === "preview"}
                 showWindowControls={showWindowControls}
+                animateEntrance={modeEntranceSeq > 0}
                 onTogglePin={() => void handleToggleBoardPin()}
                 onExitBoard={() => void handleExitBoardMode()}
                 onCloseWindow={handleCloseWindow}
@@ -1174,14 +1351,18 @@ function AppWorkspace() {
           ) : (
             <motion.div
               key="workspace-mode"
-              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.992 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.992 }}
-              transition={{
-                duration: motionTokens.duration.fast,
-                ease: [...motionTokens.ease.standard],
+              initial={modeEntranceSeq > 0 ? workspaceEnteringPose : false}
+              animate={isModeExiting ? workspaceExitingPose : settledModePose}
+              transition={workspaceTransition}
+              style={{
+                transformOrigin: modeTransformOrigin,
+                willChange: isModeExiting ? "transform, opacity" : undefined,
               }}
-              className="flex h-screen w-full flex-col overflow-hidden bg-background text-foreground"
+              className={
+                isModeExiting
+                  ? "pointer-events-none flex h-full w-full flex-col overflow-hidden bg-background text-foreground"
+                  : "flex h-full w-full flex-col overflow-hidden bg-background text-foreground"
+              }
             >
               <TopBar
                 activeSpace={activeSpace}
@@ -1349,11 +1530,14 @@ function AppWorkspace() {
                             aria-label="提示词卡片网格"
                             className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
                           >
-                            <AnimatePresence mode="popLayout" initial={false}>
+                            <AnimatePresence
+                              mode="popLayout"
+                              initial={modeEntranceSeq > 0}
+                            >
                               {prompts.map((prompt, index) => {
                                 const staggerDelay = reducedMotion
                                   ? 0
-                                  : Math.min(index * motionTokens.stagger.item, 0.16);
+                                  : Math.min(index * 0.018, 0.108);
                                 return (
                                   <motion.div
                                     key={prompt.id}
@@ -1521,7 +1705,7 @@ function AppWorkspace() {
               />
             </motion.div>
           )}
-        </AnimatePresence>
+        </div>
 
         <ToastStack label="通知消息" position="bottom-right" />
       </TooltipProvider>
