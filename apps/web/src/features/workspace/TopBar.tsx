@@ -237,21 +237,7 @@ export function TopBar({
                       </Button>
                     </Tooltip>
                   </motion.span>
-                ) : (
-                  <motion.kbd
-                    key="search-shortcut"
-                    initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
-                    transition={{
-                      duration: motionTokens.duration.fast,
-                      ease: [...motionTokens.ease.standard],
-                    }}
-                    className="ml-1 hidden shrink-0 items-center rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground sm:inline-flex"
-                  >
-                    Ctrl+K
-                  </motion.kbd>
-                )}
+                ) : null}
               </AnimatePresence>
             </div>
           </div>

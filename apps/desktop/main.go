@@ -23,7 +23,13 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+const singleInstanceUniqueID = "com.vocabulary-board.desktop"
+
 func main() {
+	if wakeExistingInstance(singleInstanceUniqueID) {
+		return
+	}
+
 	cfg, err := config.Resolve()
 	if err != nil {
 		log.Fatalf("resolve config: %v", err)
@@ -112,6 +118,13 @@ func main() {
 		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
+		},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: singleInstanceUniqueID,
+			OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
+				telemetry.Logger().InfoContext(context.Background(), "second instance activation forwarded")
+				host.ShowWindow()
+			},
 		},
 	})
 
@@ -206,7 +219,7 @@ func main() {
 		e.Cancel()
 		host.HideTrayMenu()
 	})
-	registerTrayDismissHook(trayWindow, host.HideTrayMenu)
+	registerTrayDismissHook(trayWindow, host.hideTrayMenuExternal)
 
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(_ *application.ApplicationEvent) {
 		startedCtx, endStarted := telemetry.StartSpan(context.Background(), "app.started", nil)

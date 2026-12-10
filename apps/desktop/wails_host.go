@@ -23,7 +23,9 @@ import (
 var _ service.DesktopHost = (*wailsHost)(nil)
 
 type wailsWindowOps struct {
-	win *application.WebviewWindow
+	win        *application.WebviewWindow
+	bg         application.RGBA
+	allowTween bool
 }
 
 func (o wailsWindowOps) Size() (int, int) {
@@ -47,7 +49,7 @@ func (o wailsWindowOps) SetMinSize(width, height int) {
 }
 
 func (o wailsWindowOps) SetSize(width, height int) {
-	o.win.SetSize(width, height)
+	animateWindowBounds(o.win, width, height, o.bg, o.allowTween)
 }
 
 func (o wailsWindowOps) SetResizable(resizable bool) {
@@ -67,6 +69,7 @@ const (
 	trayMenuHeight          = 208
 	trayMenuOffset          = 8
 	trayToggleDebounceDelay = 220 * time.Millisecond
+	trayOpenDebounceDelay   = 150 * time.Millisecond
 )
 
 type wailsHost struct {
@@ -77,8 +80,13 @@ type wailsHost struct {
 	trayWin          *application.WebviewWindow
 	quitFn           func()
 	lastTrayHiddenAt time.Time
-	activeHotkey     string
-	windowCtrl       *service.WindowController
+	lastTrayOpenedAt time.Time
+	trayOpenPending         bool
+	trayOpenSeq             uint64
+	activeHotkey            string
+	isDark                  bool
+	wasMaximisedBeforeBoard bool
+	windowCtrl              *service.WindowController
 }
 
 func newWailsHost() *wailsHost {
@@ -87,14 +95,19 @@ func newWailsHost() *wailsHost {
 	}
 }
 
-func (h *wailsHost) windowOps() service.WindowOps {
+func (h *wailsHost) windowOps(allowTween bool) service.WindowOps {
 	h.mu.Lock()
 	win := h.win
+	isDark := h.isDark
 	h.mu.Unlock()
 	if win == nil {
 		return nil
 	}
-	return wailsWindowOps{win: win}
+	return wailsWindowOps{
+		win:        win,
+		bg:         backgroundColourForDark(isDark),
+		allowTween: allowTween,
+	}
 }
 
 func (h *wailsHost) Attach(app *application.App, win *application.WebviewWindow) {
@@ -135,7 +148,7 @@ func (h *wailsHost) HideWindow() {
 }
 
 func (h *wailsHost) HideWindowAfterCopy() {
-	h.windowCtrl.HideAfterCopy(h.windowOps())
+	h.windowCtrl.HideAfterCopy(h.windowOps(false))
 }
 
 func (h *wailsHost) WindowState() model.WindowState {
@@ -143,19 +156,35 @@ func (h *wailsHost) WindowState() model.WindowState {
 }
 
 func (h *wailsHost) EnterBoardMode() model.WindowState {
-	return h.windowCtrl.EnterBoardMode(h.windowOps())
+	alreadyInBoard := h.windowCtrl.State().BoardMode
+	ops := h.windowOps(true)
+	wasMax := !alreadyInBoard && ops != nil && ops.IsMaximised()
+	state := h.windowCtrl.EnterBoardMode(ops)
+	if !alreadyInBoard && state.BoardMode {
+		h.mu.Lock()
+		h.wasMaximisedBeforeBoard = wasMax
+		h.mu.Unlock()
+	}
+	return state
 }
 
 func (h *wailsHost) ExitBoardMode() model.WindowState {
-	return h.windowCtrl.ExitBoardMode(h.windowOps())
+	if !h.windowCtrl.State().BoardMode {
+		return h.windowCtrl.State()
+	}
+	h.mu.Lock()
+	restoreMax := h.wasMaximisedBeforeBoard
+	h.wasMaximisedBeforeBoard = false
+	h.mu.Unlock()
+	return h.windowCtrl.ExitBoardMode(h.windowOps(!restoreMax))
 }
 
 func (h *wailsHost) SetBoardPinned(pinned bool) model.WindowState {
-	return h.windowCtrl.SetBoardPinned(h.windowOps(), pinned)
+	return h.windowCtrl.SetBoardPinned(h.windowOps(false), pinned)
 }
 
 func (h *wailsHost) EmitToggleBoardMode() {
-	h.HideTrayMenu()
+	h.hideTrayMenu(false)
 	h.ShowWindow()
 	h.mu.Lock()
 	app := h.app
@@ -166,18 +195,26 @@ func (h *wailsHost) EmitToggleBoardMode() {
 }
 
 func (h *wailsHost) HideTrayMenu() {
+	h.hideTrayMenu(true)
+}
+
+func (h *wailsHost) hideTrayMenuExternal() {
+	h.hideTrayMenu(false)
+}
+
+func (h *wailsHost) hideTrayMenu(dismissOverflow bool) {
 	h.mu.Lock()
 	trayWin := h.trayWin
+	wasPending := h.trayOpenPending
+	h.trayOpenPending = false
+	h.trayOpenSeq++
 	h.mu.Unlock()
 	if trayWin == nil {
 		return
 	}
-	wasVisible := trayWin.IsVisible()
-	if wasVisible {
-		trayWin.Hide()
-	}
+	wasVisible := hideTrayMenuWindow(trayWin, dismissOverflow)
 	h.mu.Lock()
-	if wasVisible {
+	if wasVisible || wasPending {
 		h.lastTrayHiddenAt = time.Now()
 	}
 	h.mu.Unlock()
@@ -189,10 +226,19 @@ func (h *wailsHost) ToggleTrayMenu() {
 	app := h.app
 	tray := h.tray
 	trayWin := h.trayWin
-	recentlyHidden := !h.lastTrayHiddenAt.IsZero() && time.Since(h.lastTrayHiddenAt) < trayToggleDebounceDelay
+	now := time.Now()
+	recentlyHidden := !h.lastTrayHiddenAt.IsZero() && now.Sub(h.lastTrayHiddenAt) < trayToggleDebounceDelay
+	recentlyOpened := h.trayOpenPending || (!h.lastTrayOpenedAt.IsZero() && now.Sub(h.lastTrayOpenedAt) < trayOpenDebounceDelay)
 	h.mu.Unlock()
 	if trayWin == nil {
 		end(nil, attribute.String("action", "unavailable"))
+		return
+	}
+	// Wails v3 on Windows dispatches both WM_RBUTTONUP and WM_CONTEXTMENU to
+	// OnRightClick for a single right-click; absorb the duplicate event before
+	// checking visibility so the menu never opens twice or immediately self-closes.
+	if recentlyOpened {
+		end(nil, attribute.String("action", "debounced"))
 		return
 	}
 	if trayWin.IsVisible() {
@@ -204,16 +250,31 @@ func (h *wailsHost) ToggleTrayMenu() {
 		end(nil, attribute.String("action", "debounced"))
 		return
 	}
-	positionTrayMenuWindow(app, tray, trayWin, trayMenuOffset)
+	h.mu.Lock()
+	h.trayOpenPending = true
+	h.lastTrayOpenedAt = time.Now()
+	h.trayOpenSeq++
+	openSeq := h.trayOpenSeq
+	h.mu.Unlock()
+
+	revealTarget := positionTrayMenuWindow(app, tray, trayWin, trayMenuOffset)
 	if app != nil && app.Event != nil {
 		app.Event.Emit("tray:refresh")
 	}
-	trayWin.Show()
-	trayWin.Focus()
+	scheduleTrayMenuReveal(trayWin, revealTarget, func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if !h.trayOpenPending || h.trayOpenSeq != openSeq {
+			return false
+		}
+		h.trayOpenPending = false
+		return true
+	}, h.hideTrayMenuExternal)
 	end(nil, attribute.String("action", "open"))
 }
 
 func (h *wailsHost) QuitApp() {
+	h.HideTrayMenu()
 	h.mu.Lock()
 	quitFn := h.quitFn
 	app := h.app
@@ -229,11 +290,17 @@ func (h *wailsHost) QuitApp() {
 
 func (h *wailsHost) SyncTheme(isDark bool) {
 	h.mu.Lock()
+	h.isDark = isDark
 	app := h.app
+	win := h.win
 	trayWin := h.trayWin
 	h.mu.Unlock()
+	bg := backgroundColourForDark(isDark)
+	if win != nil {
+		win.SetBackgroundColour(bg)
+	}
 	if trayWin != nil {
-		trayWin.SetBackgroundColour(backgroundColourForDark(isDark))
+		trayWin.SetBackgroundColour(bg)
 	}
 	if app != nil && app.Event != nil {
 		app.Event.Emit("theme:changed", map[string]bool{
@@ -243,14 +310,16 @@ func (h *wailsHost) SyncTheme(isDark bool) {
 }
 
 func (h *wailsHost) ShowWindow() {
-	h.HideTrayMenu()
+	h.hideTrayMenu(false)
 	h.mu.Lock()
 	win := h.win
 	h.mu.Unlock()
 	if win == nil {
 		return
 	}
-	win.Restore()
+	if win.IsMinimised() {
+		win.UnMinimise()
+	}
 	win.Show()
 	win.Focus()
 }
