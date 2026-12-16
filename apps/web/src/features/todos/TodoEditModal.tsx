@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useId,
   useRef,
   useState,
   type FormEvent,
@@ -8,15 +7,9 @@ import {
 } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { TodoItem } from "@vocabulary-board/core";
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  Input,
-  motionTokens,
-  StatefulButton,
-  type ButtonState,
-} from "@vocabulary-board/ui";
+import { Button, Input, Textarea } from "@sakaniui/react";
+import { AppModal } from "../../components/AppModal";
+import { motionTokens } from "../../lib/motion-tokens";
 import {
   MAX_TODO_NOTE_LENGTH,
   MAX_TODO_TITLE_LENGTH,
@@ -48,10 +41,11 @@ function TodoEditBody({
   onSave: (id: string, title: string, note: string) => Promise<void>;
 }) {
   const reduced = useReducedMotion() ?? false;
-  const noteId = useId();
   const [title, setTitle] = useState(todo.title);
   const [note, setNote] = useState(todo.note);
-  const [saveState, setSaveState] = useState<ButtonState>("idle");
+  const [saveState, setSaveState] = useState<
+    "idle" | "loading" | "success" | "error"
+  >("idle");
   const [titleError, setTitleError] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -101,7 +95,8 @@ function TodoEditBody({
         <Input
           label="标题"
           value={title}
-          onChange={(nextValue) => {
+          onChange={(event) => {
+            const nextValue = event.target.value;
             setTitle(nextValue);
             if (titleError && nextValue.trim()) {
               setTitleError(undefined);
@@ -116,28 +111,20 @@ function TodoEditBody({
           autoComplete="off"
         />
 
-        <div className="space-y-1.5">
-          <label
-            htmlFor={noteId}
-            className="block px-1 text-xs font-medium text-foreground"
-          >
-            备注
-          </label>
-          <textarea
-            id={noteId}
-            rows={5}
-            value={note}
-            onChange={(event) => {
-              setNote(event.target.value);
-              if (formError) {
-                setFormError(null);
-              }
-            }}
-            maxLength={MAX_TODO_NOTE_LENGTH}
-            placeholder="备注"
-            className="scrollbar-hide w-full resize-y rounded-3xl border border-border bg-background px-4 py-3 font-mono text-[13px] leading-relaxed text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus-visible:border-border-strong focus-visible:ring-2 focus-visible:ring-foreground/20"
-          />
-        </div>
+        <Textarea
+          label="备注"
+          rows={5}
+          value={note}
+          onChange={(event) => {
+            setNote(event.target.value);
+            if (formError) {
+              setFormError(null);
+            }
+          }}
+          maxLength={MAX_TODO_NOTE_LENGTH}
+          placeholder="备注"
+          className="app-textarea-mono"
+        />
 
         <AnimatePresence initial={false}>
           {formError ? (
@@ -166,17 +153,21 @@ function TodoEditBody({
         >
           取消
         </Button>
-        <StatefulButton
+        <Button
           type="submit"
           variant="primary"
           size="sm"
-          state={saveState}
-          loadingText="保存中"
-          successText="已保存"
-          errorText="重试"
+          loading={saveState === "loading"}
+          disabled={saveState === "loading"}
         >
-          保存
-        </StatefulButton>
+          {saveState === "loading"
+            ? "保存中"
+            : saveState === "error"
+              ? "重试"
+              : saveState === "success"
+                ? "已保存"
+                : "保存"}
+        </Button>
       </div>
     </form>
   );
@@ -263,34 +254,28 @@ export function TodoEditModal({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleModalOpenChange}>
-        <DialogContent
-          title="编辑待办"
-          style={{ ["--dialog-max-width" as string]: "520px" }}
-          onCloseAutoFocus={(event) => {
-            const target = returnFocusRef?.current;
-            if (target && target.isConnected) {
-              event.preventDefault();
-              target.focus({ preventScroll: true });
-            }
-          }}
-        >
-          {activeTodo ? (
-            <TodoEditBody
-              key={`${activeSessionKey}-${activeTodo.id}`}
-              todo={activeTodo}
-              onDirtyChange={setIsDirty}
-              onRequestClose={handleRequestClose}
-              onForceClose={() => {
-                setConfirmDiscardOpen(false);
-                setIsDirty(false);
-                onOpenChange(false);
-              }}
-              onSave={onSave}
-            />
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      <AppModal
+        open={open}
+        onClose={() => handleModalOpenChange(false)}
+        title="编辑待办"
+        maxWidth={520}
+        returnFocusRef={returnFocusRef}
+      >
+        {activeTodo ? (
+          <TodoEditBody
+            key={`${activeSessionKey}-${activeTodo.id}`}
+            todo={activeTodo}
+            onDirtyChange={setIsDirty}
+            onRequestClose={handleRequestClose}
+            onForceClose={() => {
+              setConfirmDiscardOpen(false);
+              setIsDirty(false);
+              onOpenChange(false);
+            }}
+            onSave={onSave}
+          />
+        ) : null}
+      </AppModal>
 
       <UnsavedChangesModal
         open={confirmDiscardOpen}

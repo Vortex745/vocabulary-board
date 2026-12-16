@@ -5,7 +5,7 @@ import {
   buildPromptFilter,
   deriveSidebarCounts,
   deriveSpaceTagCounts,
-  getNextThemeMode,
+  getToggledThemeMode,
   isVaultLockedError,
   resolveBoardModeNav,
   resolveEffectiveDark,
@@ -120,10 +120,9 @@ describe("board helpers", () => {
     expect(validateHotkeyInput("Foo+Space")).not.toBeNull();
   });
 
-  test("theme helpers cycle and resolve dark mode accurately", () => {
-    expect(getNextThemeMode("light")).toBe("dark");
-    expect(getNextThemeMode("dark")).toBe("system");
-    expect(getNextThemeMode("system")).toBe("light");
+  test("theme helpers toggle effective appearance and resolve dark mode accurately", () => {
+    expect(getToggledThemeMode(false)).toBe("dark");
+    expect(getToggledThemeMode(true)).toBe("light");
 
     expect(resolveEffectiveDark("light", true)).toBe(false);
     expect(resolveEffectiveDark("dark", false)).toBe(true);

@@ -1,5 +1,10 @@
-import { AppIcon, cn } from "@vocabulary-board/ui";
-import { Copy, Minus, Square, X } from "kubai-icons-react/line";
+import { cn } from "../../lib/cn";
+import {
+  IconCopy,
+  IconMinus,
+  IconSquare,
+  IconX,
+} from "@sakaniui/react/icons";
 
 export interface WindowControlsProps {
   mode: "workspace" | "board";
@@ -10,7 +15,7 @@ export interface WindowControlsProps {
 }
 
 const CAPTION_BUTTON_BASE =
-  "inline-flex h-full items-center justify-center text-muted-foreground outline-none transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/20";
+  "inline-flex h-full items-center justify-center text-muted-foreground outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent";
 
 export function WindowControls({
   mode,
@@ -45,7 +50,7 @@ export function WindowControls({
               "hover:bg-foreground/[0.06] hover:text-foreground active:bg-foreground/[0.1]",
             )}
           >
-            <AppIcon icon={Minus} size={14} className="size-3.5" />
+            <IconMinus size={14} />
           </button>
 
           <button
@@ -59,11 +64,7 @@ export function WindowControls({
               "hover:bg-foreground/[0.06] hover:text-foreground active:bg-foreground/[0.1]",
             )}
           >
-            <AppIcon
-              icon={maximised ? Copy : Square}
-              size={12}
-              className="size-3"
-            />
+            {maximised ? <IconCopy size={12} /> : <IconSquare size={12} />}
           </button>
         </>
       ) : null}
@@ -79,7 +80,7 @@ export function WindowControls({
           "hover:bg-danger hover:text-white active:bg-danger/90",
         )}
       >
-        <AppIcon icon={X} size={14} className="size-3.5" />
+        <IconX size={14} />
       </button>
     </div>
   );

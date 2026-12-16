@@ -21,19 +21,15 @@ import type {
   VaultStatus,
   WindowState,
 } from "@vocabulary-board/core";
+import { Button, Skeleton, Toaster, toast } from "@sakaniui/react";
 import {
-  AppIcon,
-  Button,
-  Drawer,
-  LocaleProvider,
-  motionTokens,
-  ScrollArea,
-  ToastStack,
-  ToastStackProvider,
-  TooltipProvider,
-  useToastStack,
-} from "@vocabulary-board/ui";
-import { FileText, Plus, Search, Trash } from "kubai-icons-react/line";
+  IconFileText,
+  IconPlus,
+  IconSearch,
+  IconTrash,
+} from "@sakaniui/react/icons";
+import { SidebarDrawer } from "./components/SidebarDrawer";
+import { motionTokens } from "./lib/motion-tokens";
 import { CompactBoardView } from "./features/board/CompactBoardView";
 import { SidebarNav } from "./features/categories/SidebarNav";
 import { TrayMenuView } from "./features/tray/TrayMenuView";
@@ -50,9 +46,8 @@ import {
   deriveSidebarCounts,
   deriveSpaceTagCounts,
   formatErrorMessage,
-  getNextThemeMode,
+  getToggledThemeMode,
   isVaultLockedError,
-  LOCALE_MESSAGES,
   resolveBoardModeNav,
   resolveEffectiveDark,
   resolveNavTitle,
@@ -131,7 +126,6 @@ function AppWorkspace() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const themeAppliedRef = useRef(false);
 
-  const { toast } = useToastStack();
   const showToast = useCallback(
     (input: {
       status: "success" | "info" | "error";
@@ -139,16 +133,24 @@ function AppWorkspace() {
       description?: string;
       action?: { label: string; onClick: () => void };
     }) => {
-      toast({
-        type: input.status,
-        title: input.title,
+      const options = {
         description: input.description,
         action: input.action
-          ? { label: input.action.label, onClick: () => input.action?.onClick() }
+          ? {
+              label: input.action.label,
+              onClick: () => input.action?.onClick(),
+            }
           : undefined,
-      });
+      };
+      if (input.status === "success") {
+        toast.success(input.title, options);
+      } else if (input.status === "error") {
+        toast.error(input.title, options);
+      } else {
+        toast.info(input.title, options);
+      }
     },
-    [toast],
+    [],
   );
 
   const [vaultToken, setVaultToken] = useState<string>("");
@@ -1627,8 +1629,7 @@ function AppWorkspace() {
         };
 
   return (
-    <LocaleProvider locale="zh-CN" messages={LOCALE_MESSAGES}>
-      <TooltipProvider>
+    <>
         <div className="h-screen w-full overflow-hidden bg-background text-foreground">
           {windowState.boardMode ? (
             <motion.div
@@ -1687,7 +1688,9 @@ function AppWorkspace() {
                 theme={settings.theme}
                 onCycleTheme={() => {
                   void handleUpdateSettings({
-                    theme: getNextThemeMode(settings.theme),
+                    theme: getToggledThemeMode(
+                      resolveEffectiveDark(settings.theme, systemPrefersDark),
+                    ),
                   }).catch(() => {});
                 }}
                 onEnterBoardMode={() => void handleEnterBoardMode()}
@@ -1711,16 +1714,16 @@ function AppWorkspace() {
               <div className="flex min-h-0 w-full flex-1 overflow-hidden">
                 <aside
                   aria-label="分类与空间导航"
-                  className="hidden h-full w-64 shrink-0 border-r border-border bg-background md:block lg:w-72"
+                  data-surface="glass"
+                  className="hidden h-full w-64 shrink-0 border-r border-border md:block lg:w-72"
                 >
                   <SidebarNav {...sidebarProps} />
                 </aside>
 
-                <ScrollArea
-                  fade={0}
-                  className="min-h-0 min-w-0 flex-1"
-                  viewportClassName="px-4 py-5 sm:px-6 lg:px-8"
-                  label="工作区主内容"
+                <div
+                  role="region"
+                  aria-label="工作区主内容"
+                  className="scrollbar-hide min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8"
                 >
                   <main className="mx-auto w-full max-w-[1200px] space-y-5">
                     {isTodoView ? (
@@ -1777,9 +1780,10 @@ function AppWorkspace() {
                           className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
                         >
                           {[0, 1, 2].map((item) => (
-                            <div
+                            <Skeleton
                               key={item}
-                              className="h-44 animate-pulse rounded-2xl border border-border bg-card p-4"
+                              variant="rect"
+                              height={176}
                             />
                           ))}
                         </motion.div>
@@ -1805,11 +1809,11 @@ function AppWorkspace() {
                         >
                           <span className="inline-flex size-12 items-center justify-center rounded-full bg-card text-muted-foreground">
                             {isTrashView ? (
-                              <AppIcon icon={Trash} size={22} className="size-5" />
+                              <IconTrash size={20} />
                             ) : hasFilters ? (
-                              <AppIcon icon={Search} size={22} className="size-5" />
+                              <IconSearch size={20} />
                             ) : (
-                              <AppIcon icon={FileText} size={22} className="size-5" />
+                              <IconFileText size={20} />
                             )}
                           </span>
                           <h3 className="font-display mt-3 text-base font-medium tracking-tight text-foreground">
@@ -1836,9 +1840,9 @@ function AppWorkspace() {
                               <Button
                                 variant="primary"
                                 size="sm"
+                                leftIcon={<IconPlus size={14} />}
                                 onClick={() => openPromptEditor(null)}
                               >
-                                <AppIcon icon={Plus} size={14} className="size-3.5" />
                                 新建
                               </Button>
                             ) : null}
@@ -1938,21 +1942,19 @@ function AppWorkspace() {
                       </>
                     )}
                   </main>
-                </ScrollArea>
+                </div>
               </div>
 
-              <Drawer
+              <SidebarDrawer
                 open={mobileDrawerOpen}
-                onOpenChange={setMobileDrawerOpen}
-                side="left"
+                onClose={() => setMobileDrawerOpen(false)}
                 ariaLabel="导航侧边栏"
-                className="w-[290px] max-w-[85vw] bg-background"
               >
                 <SidebarNav
                   {...sidebarProps}
                   onNavigateComplete={() => setMobileDrawerOpen(false)}
                 />
-              </Drawer>
+              </SidebarDrawer>
 
               <PromptEditorModal
                 open={editorOpen}
@@ -2048,10 +2050,14 @@ function AppWorkspace() {
             </motion.div>
           )}
         </div>
-
-        <ToastStack label="通知消息" position="bottom-right" />
-      </TooltipProvider>
-    </LocaleProvider>
+        <Toaster
+          position="bottom-right"
+          visibleToasts={4}
+          duration={3600}
+          containerAriaLabel="通知消息"
+          className="app-toaster"
+        />
+    </>
   );
 }
 
@@ -2073,9 +2079,7 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <ToastStackProvider duration={3600} limit={4}>
-        <AppWorkspace />
-      </ToastStackProvider>
+      <AppWorkspace />
     </MotionConfig>
   );
 }
