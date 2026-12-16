@@ -63,11 +63,36 @@ describe("board helpers", () => {
   test("deriveSidebarCounts and deriveSpaceTagCounts exclude trashed items", () => {
     const counts = deriveSidebarCounts(SAMPLE_PROMPTS, 1);
     expect(counts).toEqual({
+      todoCount: 0,
       allCount: 2,
       trashCount: 1,
       uncategorizedCount: 1,
       categoryCounts: { "cat-1": 1 },
     });
+
+    const countsWithTodos = deriveSidebarCounts(SAMPLE_PROMPTS, 1, [
+      {
+        id: "t1",
+        title: "待办一",
+        note: "",
+        completed: false,
+        sortOrder: 0,
+        createdAt: "2026-12-16T08:00:00Z",
+        updatedAt: "2026-12-16T08:00:00Z",
+        completedAt: null,
+      },
+      {
+        id: "t2",
+        title: "待办二",
+        note: "",
+        completed: true,
+        sortOrder: -1,
+        createdAt: "2026-12-16T08:00:00Z",
+        updatedAt: "2026-12-16T08:01:00Z",
+        completedAt: "2026-12-16T08:01:00Z",
+      },
+    ]);
+    expect(countsWithTodos.todoCount).toBe(1);
 
     const tags = deriveSpaceTagCounts(SAMPLE_PROMPTS);
     expect(tags).toEqual([
@@ -168,6 +193,7 @@ describe("board helpers", () => {
         updatedAt: "2026-12-01T00:00:00Z",
       },
     ];
+    expect(resolveNavTitle({ kind: "todo" }, categories)).toBe("待办");
     expect(resolveNavTitle({ kind: "all" }, categories)).toBe("全部");
     expect(resolveNavTitle({ kind: "trash" }, categories)).toBe("回收站");
     expect(resolveNavTitle({ kind: "uncategorized" }, categories)).toBe("未分类");
@@ -175,8 +201,9 @@ describe("board helpers", () => {
     expect(resolveNavTitle({ kind: "category", categoryId: "missing" }, categories)).toBe("全部");
   });
 
-  test("resolveBoardModeNav falls back from trash to all and preserves other selections", () => {
+  test("resolveBoardModeNav falls back from trash and todo to all and preserves other selections", () => {
     expect(resolveBoardModeNav({ kind: "trash" })).toEqual({ kind: "all" });
+    expect(resolveBoardModeNav({ kind: "todo" })).toEqual({ kind: "all" });
     expect(resolveBoardModeNav({ kind: "all" })).toEqual({ kind: "all" });
     expect(resolveBoardModeNav({ kind: "uncategorized" })).toEqual({ kind: "uncategorized" });
     expect(resolveBoardModeNav({ kind: "category", categoryId: "cat-1" })).toEqual({

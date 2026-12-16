@@ -21,6 +21,17 @@ export interface TagItem {
   updatedAt: string;
 }
 
+export interface TodoItem {
+  id: string;
+  title: string;
+  note: string;
+  completed: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
 export interface PromptItem {
   id: string;
   space: SpaceKind;

@@ -7,6 +7,7 @@ import type {
   PromptItem,
   SpaceKind,
   TagItem,
+  TodoItem,
   UpdatePromptInput,
   VaultAuthResult,
   VaultStatus,
@@ -58,6 +59,15 @@ export interface BoardBridge {
     get: () => Promise<AppSettings>;
     update: (patch: AppSettingsPatch) => Promise<AppSettings>;
     openDataDir: () => Promise<void>;
+  };
+  todos: {
+    list: () => Promise<TodoItem[]>;
+    create: (title: string, note: string) => Promise<TodoItem>;
+    update: (id: string, title: string, note: string) => Promise<TodoItem>;
+    setCompleted: (id: string, completed: boolean) => Promise<TodoItem>;
+    reorder: (orderedIds: string[]) => Promise<void>;
+    delete: (id: string) => Promise<void>;
+    clearCompleted: () => Promise<number>;
   };
   window: {
     getState: () => Promise<WindowState>;
@@ -207,6 +217,20 @@ function createWailsBridge(): BoardBridge {
       get: () => callService<AppSettings>("SettingsService", "Get"),
       update: (patch) => callService<AppSettings>("SettingsService", "Update", patch),
       openDataDir: () => callService<void>("SettingsService", "OpenDataDir"),
+    },
+    todos: {
+      list: async () =>
+        (await callService<TodoItem[] | null>("TodoService", "List")) ?? [],
+      create: (title, note) => callService<TodoItem>("TodoService", "Create", title, note),
+      update: (id, title, note) =>
+        callService<TodoItem>("TodoService", "Update", id, title, note),
+      setCompleted: (id, completed) =>
+        callService<TodoItem>("TodoService", "SetCompleted", id, completed),
+      reorder: (orderedIds) =>
+        callService<void>("TodoService", "Reorder", orderedIds),
+      delete: (id) => callService<void>("TodoService", "Delete", id),
+      clearCompleted: async () =>
+        Number(await callService<number>("TodoService", "ClearCompleted")) || 0,
     },
     window: {
       getState: () => callService<WindowState>("WindowService", "GetState"),
