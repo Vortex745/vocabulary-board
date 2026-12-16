@@ -9,6 +9,7 @@ export type {
   SpaceKind,
   TagItem,
   ThemeMode,
+  TodoItem,
   UpdatePromptInput,
   VaultAuthResult,
   VaultStatus,

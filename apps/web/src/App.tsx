@@ -16,6 +16,7 @@ import type {
   PromptSortBy,
   SpaceKind,
   TagItem,
+  TodoItem,
   UpdatePromptInput,
   VaultStatus,
   WindowState,
@@ -63,9 +64,17 @@ import {
   SetupVaultModal,
   UnlockVaultModal,
 } from "./features/vault/VaultModals";
+import { TodoEditModal } from "./features/todos/TodoEditModal";
+import { TodoView } from "./features/todos/TodoView";
 import { TopBar } from "./features/workspace/TopBar";
 import { WorkspaceToolbar } from "./features/workspace/WorkspaceToolbar";
 import { getBridge } from "./lib/bridge";
+import {
+  isOptimisticTodoId,
+  nextPendingTopSortOrder,
+  OPTIMISTIC_TODO_PREFIX,
+  sortTodos,
+} from "./lib/todo-helpers";
 
 type DeleteTarget =
   | { kind: "category"; category: CategoryItem }
@@ -212,6 +221,7 @@ function AppWorkspace() {
   }, [windowState]);
 
   const [nav, setNav] = useState<NavSelection>({ kind: "all" });
+  const navRef = useRef<NavSelection>({ kind: "all" });
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTag, setActiveTag] = useState("");
   const [sortBy, setSortBy] = useState<PromptSortBy>("updatedAt");
@@ -223,6 +233,14 @@ function AppWorkspace() {
   const [boardPrompts, setBoardPrompts] = useState<PromptItem[]>([]);
   const [spaceActivePrompts, setSpaceActivePrompts] = useState<PromptItem[]>([]);
   const [trashCount, setTrashCount] = useState(0);
+  const [todos, setTodos] = useState<TodoItem[]>([]);
+  const todosRef = useRef<TodoItem[]>([]);
+  const busyTodoIdsRef = useRef<Set<string>>(new Set());
+  const [busyTodoIds, setBusyTodoIds] = useState<ReadonlySet<string>>(new Set());
+  const tempTodoSeqRef = useRef(0);
+  const todoCreateInFlightRef = useRef(false);
+  const todoReorderInFlightRef = useRef(false);
+  const todoClearInFlightRef = useRef(false);
   const [loading, setLoading] = useState(true);
 
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
@@ -237,6 +255,9 @@ function AppWorkspace() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorSessionKey, setEditorSessionKey] = useState(0);
   const [editingPrompt, setEditingPrompt] = useState<PromptItem | null>(null);
+  const [editingTodo, setEditingTodo] = useState<TodoItem | null>(null);
+  const [todoEditorSessionKey, setTodoEditorSessionKey] = useState(0);
+  const todoEditTriggerRef = useRef<HTMLElement | null>(null);
   const [moveModalState, setMoveModalState] = useState<{
     prompt: PromptItem;
     targetSpace: SpaceKind;
@@ -248,6 +269,35 @@ function AppWorkspace() {
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [resetVaultOpen, setResetVaultOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    navRef.current = nav;
+  }, [nav]);
+
+  const applyTodos = useCallback((next: TodoItem[]) => {
+    const sorted = sortTodos(next);
+    todosRef.current = sorted;
+    setTodos(sorted);
+  }, []);
+
+  const applyLoadedTodos = useCallback(
+    (loaded: TodoItem[]) => {
+      applyTodos([
+        ...loaded,
+        ...todosRef.current.filter((item) => isOptimisticTodoId(item.id)),
+      ]);
+    },
+    [applyTodos],
+  );
+
+  const setTodoBusy = useCallback((id: string, busy: boolean) => {
+    if (busy) {
+      busyTodoIdsRef.current.add(id);
+    } else {
+      busyTodoIdsRef.current.delete(id);
+    }
+    setBusyTodoIds(new Set(busyTodoIdsRef.current));
+  }, []);
 
   const handleSessionLocked = useCallback(
     (notify: boolean) => {
@@ -300,6 +350,7 @@ function AppWorkspace() {
     setMobileDrawerOpen(false);
     setEditorOpen(false);
     setEditingPrompt(null);
+    setEditingTodo(null);
     setSettingsOpen(false);
     setMoveModalState(null);
     setDeleteTarget(null);
@@ -461,6 +512,9 @@ function AppWorkspace() {
       if (windowStateRef.current.boardMode) {
         return;
       }
+      if (navRef.current.kind === "todo") {
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         searchInputRef.current?.focus();
@@ -583,6 +637,7 @@ function AppWorkspace() {
       loadedTrash,
       loadedBoardPrompts,
       loadedOtherCategories,
+      loadedTodos,
     ] = await Promise.all([
       bridge.categories.list(activeSpace, token),
       bridge.tags.list(activeSpace, token),
@@ -613,6 +668,7 @@ function AppWorkspace() {
       canLoadOtherCategories
         ? bridge.categories.list(otherSpace, otherSpace === "vault" ? vaultToken : "")
         : Promise.resolve([]),
+      bridge.todos.list(),
     ]);
 
     return {
@@ -623,6 +679,7 @@ function AppWorkspace() {
       loadedTrashCount: loadedTrash.length,
       loadedBoardPrompts,
       loadedOtherCategories,
+      loadedTodos,
     };
   }, [
     activeSpace,
@@ -648,6 +705,7 @@ function AppWorkspace() {
       setTrashCount(snapshot.loadedTrashCount);
       setBoardPrompts(snapshot.loadedBoardPrompts);
       setOtherSpaceCategories(snapshot.loadedOtherCategories);
+      applyLoadedTodos(snapshot.loadedTodos);
 
       if (
         nav.kind === "category" &&
@@ -669,7 +727,7 @@ function AppWorkspace() {
     } finally {
       setLoading(false);
     }
-  }, [fetchBoardSnapshot, handleSessionLocked, nav, showToast]);
+  }, [applyLoadedTodos, fetchBoardSnapshot, handleSessionLocked, nav, showToast]);
 
   useEffect(() => {
     let cancelled = false;
@@ -686,6 +744,7 @@ function AppWorkspace() {
         setTrashCount(snapshot.loadedTrashCount);
         setBoardPrompts(snapshot.loadedBoardPrompts);
         setOtherSpaceCategories(snapshot.loadedOtherCategories);
+        applyLoadedTodos(snapshot.loadedTodos);
         setLoading(false);
       } catch (err) {
         if (cancelled) {
@@ -708,11 +767,11 @@ function AppWorkspace() {
     return () => {
       cancelled = true;
     };
-  }, [fetchBoardSnapshot, handleSessionLocked, showToast]);
+  }, [applyLoadedTodos, fetchBoardSnapshot, handleSessionLocked, showToast]);
 
   const sidebarCounts = useMemo(
-    () => deriveSidebarCounts(spaceActivePrompts, trashCount),
-    [spaceActivePrompts, trashCount],
+    () => deriveSidebarCounts(spaceActivePrompts, trashCount, todos),
+    [spaceActivePrompts, trashCount, todos],
   );
 
   const spaceTags = useMemo(
@@ -1212,20 +1271,274 @@ function AppWorkspace() {
     }
   };
 
+  const handleSelectNav = (nextNav: NavSelection) => {
+    if (nextNav.kind === "todo") {
+      setSearchQuery("");
+      setActiveTag("");
+      if (activeSpace === "vault") {
+        setActiveSpace("public");
+        setEditorOpen(false);
+        setEditingPrompt(null);
+        setMoveModalState(null);
+        setDeleteTarget(null);
+      }
+    } else if (nextNav.kind === "trash") {
+      setActiveTag("");
+    }
+    setNav(nextNav);
+  };
+
+  const openTodoEditor = (todo: TodoItem, trigger?: HTMLElement | null) => {
+    todoEditTriggerRef.current =
+      trigger ??
+      (typeof document !== "undefined" &&
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null);
+    setEditingTodo(todo);
+    setTodoEditorSessionKey((prev) => prev + 1);
+  };
+
+  const handleCreateTodo = async (rawTitle: string): Promise<boolean> => {
+    const title = rawTitle.trim();
+    if (!title || todoCreateInFlightRef.current) {
+      return false;
+    }
+    todoCreateInFlightRef.current = true;
+    tempTodoSeqRef.current += 1;
+    const tempId = `${OPTIMISTIC_TODO_PREFIX}${tempTodoSeqRef.current}`;
+    const now = new Date().toISOString();
+    const optimistic: TodoItem = {
+      id: tempId,
+      title,
+      note: "",
+      completed: false,
+      sortOrder: nextPendingTopSortOrder(todosRef.current),
+      createdAt: now,
+      updatedAt: now,
+      completedAt: null,
+    };
+    setTodoBusy(tempId, true);
+    applyTodos([optimistic, ...todosRef.current]);
+    try {
+      const created = await bridge.todos.create(title, "");
+      const rest = todosRef.current.filter(
+        (item) => item.id !== tempId && item.id !== created.id,
+      );
+      applyTodos([...rest, created]);
+      return true;
+    } catch (err) {
+      applyTodos(todosRef.current.filter((item) => item.id !== tempId));
+      showToast({
+        status: "error",
+        title: "添加失败",
+        description: formatErrorMessage(err),
+      });
+      return false;
+    } finally {
+      setTodoBusy(tempId, false);
+      todoCreateInFlightRef.current = false;
+    }
+  };
+
+  const handleUpdateTodo = async (
+    id: string,
+    title: string,
+    note: string,
+  ): Promise<void> => {
+    const updated = await bridge.todos.update(id, title, note);
+    const rest = todosRef.current.filter(
+      (item) => item.id !== id && item.id !== updated.id,
+    );
+    applyTodos([...rest, updated]);
+  };
+
+  const handleToggleTodo = async (
+    todo: TodoItem,
+    completed: boolean,
+  ): Promise<boolean> => {
+    if (
+      isOptimisticTodoId(todo.id) ||
+      busyTodoIdsRef.current.has(todo.id)
+    ) {
+      return false;
+    }
+    const current = todosRef.current;
+    const target = current.find((item) => item.id === todo.id);
+    if (!target || target.completed === completed) {
+      return true;
+    }
+    setTodoBusy(todo.id, true);
+    const now = new Date().toISOString();
+    const optimistic: TodoItem = completed
+      ? { ...target, completed: true, completedAt: now, updatedAt: now }
+      : {
+          ...target,
+          completed: false,
+          completedAt: null,
+          sortOrder: nextPendingTopSortOrder(current),
+          updatedAt: now,
+        };
+    applyTodos(
+      current.map((item) => (item.id === todo.id ? optimistic : item)),
+    );
+    try {
+      const server = await bridge.todos.setCompleted(todo.id, completed);
+      const latest = todosRef.current;
+      if (latest.some((item) => item.id === todo.id)) {
+        applyTodos(
+          latest.map((item) => (item.id === todo.id ? server : item)),
+        );
+      } else {
+        applyTodos([...latest, server]);
+      }
+      return true;
+    } catch (err) {
+      const latest = todosRef.current;
+      applyTodos(
+        latest.some((item) => item.id === todo.id)
+          ? latest.map((item) => (item.id === todo.id ? target : item))
+          : [...latest, target],
+      );
+      showToast({
+        status: "error",
+        title: "操作失败",
+        description: formatErrorMessage(err),
+      });
+      return false;
+    } finally {
+      setTodoBusy(todo.id, false);
+    }
+  };
+
+  const handleReorderTodos = async (
+    orderedIds: string[],
+  ): Promise<boolean> => {
+    if (todoReorderInFlightRef.current) {
+      return false;
+    }
+    const current = todosRef.current;
+    const pendingById = new Map(
+      current.filter((item) => !item.completed).map((item) => [item.id, item]),
+    );
+    if (
+      orderedIds.length !== pendingById.size ||
+      orderedIds.some((id) => !pendingById.has(id))
+    ) {
+      return false;
+    }
+    todoReorderInFlightRef.current = true;
+    const indexById = new Map(orderedIds.map((id, index) => [id, index]));
+    const now = new Date().toISOString();
+    applyTodos(
+      current.map((item) => {
+        const nextIndex = indexById.get(item.id);
+        return nextIndex === undefined
+          ? item
+          : { ...item, sortOrder: nextIndex, updatedAt: now };
+      }),
+    );
+    try {
+      await bridge.todos.reorder(orderedIds);
+      return true;
+    } catch (err) {
+      const latest = todosRef.current;
+      applyTodos(
+        latest.map((item) => {
+          const previous = pendingById.get(item.id);
+          return previous && !item.completed
+            ? {
+                ...item,
+                sortOrder: previous.sortOrder,
+                updatedAt: previous.updatedAt,
+              }
+            : item;
+        }),
+      );
+      showToast({
+        status: "error",
+        title: "排序失败",
+        description: formatErrorMessage(err),
+      });
+      return false;
+    } finally {
+      todoReorderInFlightRef.current = false;
+    }
+  };
+
+  const handleDeleteTodo = async (todo: TodoItem): Promise<boolean> => {
+    if (
+      isOptimisticTodoId(todo.id) ||
+      busyTodoIdsRef.current.has(todo.id)
+    ) {
+      return false;
+    }
+    const snapshot = todosRef.current.find((item) => item.id === todo.id);
+    if (!snapshot) {
+      return true;
+    }
+    setTodoBusy(todo.id, true);
+    applyTodos(todosRef.current.filter((item) => item.id !== todo.id));
+    try {
+      await bridge.todos.delete(todo.id);
+      return true;
+    } catch (err) {
+      const latest = todosRef.current;
+      if (!latest.some((item) => item.id === todo.id)) {
+        applyTodos([...latest, snapshot]);
+      }
+      showToast({
+        status: "error",
+        title: "删除失败",
+        description: formatErrorMessage(err),
+      });
+      return false;
+    } finally {
+      setTodoBusy(todo.id, false);
+    }
+  };
+
+  const handleClearCompletedTodos = async (): Promise<boolean> => {
+    if (todoClearInFlightRef.current) {
+      return false;
+    }
+    const removed = todosRef.current.filter((item) => item.completed);
+    if (removed.length === 0) {
+      return true;
+    }
+    todoClearInFlightRef.current = true;
+    applyTodos(todosRef.current.filter((item) => !item.completed));
+    try {
+      await bridge.todos.clearCompleted();
+      return true;
+    } catch (err) {
+      const latest = todosRef.current;
+      const existingIds = new Set(latest.map((item) => item.id));
+      applyTodos([
+        ...latest,
+        ...removed.filter((item) => !existingIds.has(item.id)),
+      ]);
+      showToast({
+        status: "error",
+        title: "清除失败",
+        description: formatErrorMessage(err),
+      });
+      return false;
+    } finally {
+      todoClearInFlightRef.current = false;
+    }
+  };
+
   const defaultEditorCategoryId =
     nav.kind === "category" ? nav.categoryId : null;
   const isTrashView = nav.kind === "trash";
+  const isTodoView = nav.kind === "todo";
   const hasFilters = Boolean(searchQuery.trim() || activeTag);
 
   const sidebarProps = {
     activeSpace,
     nav,
-    onSelectNav: (nextNav: NavSelection) => {
-      setNav(nextNav);
-      if (nextNav.kind === "trash") {
-        setActiveTag("");
-      }
-    },
+    onSelectNav: handleSelectNav,
     onSwitchSpace: handleSwitchSpace,
     counts: sidebarCounts,
     categories,
@@ -1367,6 +1680,7 @@ function AppWorkspace() {
               <TopBar
                 activeSpace={activeSpace}
                 vaultStatus={effectiveVaultStatus}
+                isTodoView={isTodoView}
                 query={searchQuery}
                 onQueryChange={setSearchQuery}
                 searchInputRef={searchInputRef}
@@ -1409,6 +1723,20 @@ function AppWorkspace() {
                   label="工作区主内容"
                 >
                   <main className="mx-auto w-full max-w-[1200px] space-y-5">
+                    {isTodoView ? (
+                      <TodoView
+                        todos={todos}
+                        loading={loading}
+                        busyIds={busyTodoIds}
+                        onCreate={handleCreateTodo}
+                        onToggle={handleToggleTodo}
+                        onMove={handleReorderTodos}
+                        onDelete={handleDeleteTodo}
+                        onClearCompleted={handleClearCompletedTodos}
+                        onEdit={openTodoEditor}
+                      />
+                    ) : (
+                      <>
                     <WorkspaceToolbar
                       activeSpace={activeSpace}
                       viewTitle={viewTitle}
@@ -1607,6 +1935,8 @@ function AppWorkspace() {
                         </LayoutGroup>
                       )}
                     </AnimatePresence>
+                      </>
+                    )}
                   </main>
                 </ScrollArea>
               </div>
@@ -1643,6 +1973,18 @@ function AppWorkspace() {
                 onCreateTag={handleCreateTag}
                 onRenameTag={handleRenameTag}
                 onDeleteTag={handleDeleteTag}
+              />
+
+              <TodoEditModal
+                todo={editingTodo}
+                sessionKey={todoEditorSessionKey}
+                onOpenChange={(open) => {
+                  if (!open) {
+                    setEditingTodo(null);
+                  }
+                }}
+                onSave={handleUpdateTodo}
+                returnFocusRef={todoEditTriggerRef}
               />
 
               <MoveSpaceModal

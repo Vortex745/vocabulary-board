@@ -93,6 +93,7 @@ func main() {
 	promptRepo := repo.NewPromptRepo(store)
 	settingsRepo := repo.NewSettingsRepo(store)
 	vaultRepo := repo.NewVaultRepo(store)
+	todoRepo := repo.NewTodoRepo(store)
 
 	settingsSvc := service.NewSettingsService(cfg, settingsRepo, host)
 	categorySvc := service.NewCategoryService(categoryRepo, session)
@@ -100,6 +101,7 @@ func main() {
 	promptSvc := service.NewPromptService(promptRepo, categoryRepo, tagRepo, settingsSvc, session, host)
 	vaultSvc := service.NewVaultService(vaultRepo, session, host)
 	windowSvc := service.NewWindowService(host)
+	todoSvc := service.NewTodoService(todoRepo)
 
 	app := application.New(application.Options{
 		Name:        "Vocabulary Board",
@@ -112,6 +114,7 @@ func main() {
 			application.NewService(vaultSvc),
 			application.NewService(settingsSvc),
 			application.NewService(windowSvc),
+			application.NewService(todoSvc),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),

@@ -21,6 +21,7 @@ import {
   Folder,
   FolderOpen,
   LayoutGrid,
+  ListTodo,
   Lock,
   LockOpen,
   Pencil,
@@ -172,6 +173,13 @@ export function SidebarNav({
     count: number;
     icon: KubaiIconComponent;
   }> = [
+    {
+      key: "todo",
+      nav: { kind: "todo" },
+      label: "待办",
+      count: counts.todoCount,
+      icon: ListTodo,
+    },
     {
       key: "all",
       nav: { kind: "all" },

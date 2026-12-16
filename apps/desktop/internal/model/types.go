@@ -53,6 +53,17 @@ type Tag struct {
 	UpdatedAt string    `json:"updatedAt"`
 }
 
+type Todo struct {
+	ID          string  `json:"id"`
+	Title       string  `json:"title"`
+	Note        string  `json:"note"`
+	Completed   bool    `json:"completed"`
+	SortOrder   int     `json:"sortOrder"`
+	CreatedAt   string  `json:"createdAt"`
+	UpdatedAt   string  `json:"updatedAt"`
+	CompletedAt *string `json:"completedAt"`
+}
+
 type Prompt struct {
 	ID           string    `json:"id"`
 	Space        SpaceKind `json:"space"`

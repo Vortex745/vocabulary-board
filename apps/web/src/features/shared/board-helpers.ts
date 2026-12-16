@@ -5,16 +5,20 @@ import type {
   PromptSortBy,
   SpaceKind,
   ThemeMode,
+  TodoItem,
 } from "@vocabulary-board/core";
 import type { LocaleMessages } from "@vocabulary-board/ui";
+import { countPendingTodos } from "../../lib/todo-helpers";
 
 export type NavSelection =
+  | { kind: "todo" }
   | { kind: "all" }
   | { kind: "trash" }
   | { kind: "uncategorized" }
   | { kind: "category"; categoryId: string };
 
 export interface SidebarCounts {
+  todoCount: number;
   allCount: number;
   trashCount: number;
   uncategorizedCount: number;
@@ -74,6 +78,7 @@ const MODIFIER_KEYS = new Set([
 export function deriveSidebarCounts(
   activePrompts: readonly PromptItem[],
   trashCount: number,
+  todos: readonly TodoItem[] = [],
 ): SidebarCounts {
   let uncategorizedCount = 0;
   const categoryCounts: Record<string, number> = {};
@@ -92,6 +97,7 @@ export function deriveSidebarCounts(
   const activeCount = activePrompts.filter((item) => item.deletedAt === null).length;
 
   return {
+    todoCount: countPendingTodos(todos),
     allCount: activeCount,
     trashCount,
     uncategorizedCount,
@@ -244,6 +250,8 @@ export function resolveNavTitle(
   categories: readonly CategoryItem[],
 ): string {
   switch (nav.kind) {
+    case "todo":
+      return "待办";
     case "all":
       return "全部";
     case "trash":
@@ -258,7 +266,7 @@ export function resolveNavTitle(
 }
 
 export function resolveBoardModeNav(nav: NavSelection): NavSelection {
-  return nav.kind === "trash" ? { kind: "all" } : nav;
+  return nav.kind === "trash" || nav.kind === "todo" ? { kind: "all" } : nav;
 }
 
 export function formatErrorMessage(err: unknown): string {

@@ -28,6 +28,7 @@ import { WindowControls } from "./WindowControls";
 interface TopBarProps {
   activeSpace: SpaceKind;
   vaultStatus: VaultStatus;
+  isTodoView: boolean;
   query: string;
   onQueryChange: (value: string) => void;
   searchInputRef: RefObject<HTMLInputElement | null>;
@@ -54,6 +55,7 @@ const THEME_LABELS: Record<ThemeMode, string> = {
 export function TopBar({
   activeSpace,
   vaultStatus,
+  isTodoView,
   query,
   onQueryChange,
   searchInputRef,
@@ -185,62 +187,64 @@ export function TopBar({
         </div>
 
         <div className="order-last w-full px-3 pb-2.5 md:order-none md:w-auto md:max-w-md md:flex-1 md:px-0 md:pb-0">
-          <div className="wails-no-drag relative flex h-9 items-center rounded-full border border-border bg-background px-3.5 transition-colors focus-within:border-border-strong focus-within:ring-2 focus-within:ring-foreground/20">
-            <AppIcon
-              icon={Search}
-              size={16}
-              className="mr-2 size-4 text-muted-foreground"
-            />
-            <input
-              ref={searchInputRef}
-              id="global-prompt-search"
-              name="query"
-              type="search"
-              value={query}
-              onChange={(event) => onQueryChange(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  if (query) {
-                    event.preventDefault();
-                    onQueryChange("");
-                  } else {
-                    event.currentTarget.blur();
-                  }
-                }
-              }}
-              aria-label={activeSpace === "vault" ? "搜索私密空间" : "搜索"}
-              placeholder="搜索"
-              className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none [&::-webkit-search-cancel-button]:hidden"
-            />
-            <div className="relative ml-1 flex shrink-0 items-center justify-end">
-              <AnimatePresence mode="popLayout" initial={false}>
-                {query ? (
-                  <motion.span
-                    key="clear-search"
-                    initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
-                    transition={
-                      reduced ? { duration: 0.1 } : motionTokens.spring.snappy
+          {!isTodoView ? (
+            <div className="wails-no-drag relative flex h-9 items-center rounded-full border border-border bg-background px-3.5 transition-colors focus-within:border-border-strong focus-within:ring-2 focus-within:ring-foreground/20">
+              <AppIcon
+                icon={Search}
+                size={16}
+                className="mr-2 size-4 text-muted-foreground"
+              />
+              <input
+                ref={searchInputRef}
+                id="global-prompt-search"
+                name="query"
+                type="search"
+                value={query}
+                onChange={(event) => onQueryChange(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    if (query) {
+                      event.preventDefault();
+                      onQueryChange("");
+                    } else {
+                      event.currentTarget.blur();
                     }
-                    className="-mr-1.5 inline-flex shrink-0"
-                  >
-                    <Tooltip content="清空" side="bottom">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="清空搜索"
-                        onClick={() => onQueryChange("")}
-                        className="size-7 shrink-0"
-                      >
-                        <AppIcon icon={X} size={14} className="size-3.5" />
-                      </Button>
-                    </Tooltip>
-                  </motion.span>
-                ) : null}
-              </AnimatePresence>
+                  }
+                }}
+                aria-label={activeSpace === "vault" ? "搜索私密空间" : "搜索"}
+                placeholder="搜索"
+                className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none [&::-webkit-search-cancel-button]:hidden"
+              />
+              <div className="relative ml-1 flex shrink-0 items-center justify-end">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {query ? (
+                    <motion.span
+                      key="clear-search"
+                      initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
+                      transition={
+                        reduced ? { duration: 0.1 } : motionTokens.spring.snappy
+                      }
+                      className="-mr-1.5 inline-flex shrink-0"
+                    >
+                      <Tooltip content="清空" side="bottom">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="清空搜索"
+                          onClick={() => onQueryChange("")}
+                          className="size-7 shrink-0"
+                        >
+                          <AppIcon icon={X} size={14} className="size-3.5" />
+                        </Button>
+                      </Tooltip>
+                    </motion.span>
+                  ) : null}
+                </AnimatePresence>
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
 
         <div
@@ -255,16 +259,18 @@ export function TopBar({
               showWindowControls && "pr-1.5",
             )}
           >
-            <Tooltip content="看板模式" side="bottom">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="进入看板模式"
-                onClick={onEnterBoardMode}
-              >
-                <AppIcon icon={Kanban} size={16} className="size-4" />
-              </Button>
-            </Tooltip>
+            {!isTodoView ? (
+              <Tooltip content="看板模式" side="bottom">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="进入看板模式"
+                  onClick={onEnterBoardMode}
+                >
+                  <AppIcon icon={Kanban} size={16} className="size-4" />
+                </Button>
+              </Tooltip>
+            ) : null}
 
             <Tooltip content={THEME_LABELS[theme]} side="bottom">
               <Button
