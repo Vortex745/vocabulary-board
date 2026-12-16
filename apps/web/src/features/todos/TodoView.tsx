@@ -6,17 +6,31 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
-import type { TodoItem } from "@vocabulary-board/core";
-import { AppIcon, Button, cn, motionTokens } from "@vocabulary-board/ui";
 import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  Pencil,
-  Plus,
-  Trash,
-} from "kubai-icons-react/line";
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useReducedMotion,
+} from "motion/react";
+import type { TodoItem } from "@vocabulary-board/core";
+import {
+  Button,
+  Checkbox,
+  EmptyState,
+  IconButton,
+  Input,
+  Skeleton,
+} from "@sakaniui/react";
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconChecklist,
+  IconPencil,
+  IconPlus,
+  IconTrash,
+} from "@sakaniui/react/icons";
+import { cn } from "../../lib/cn";
+import { motionTokens } from "../../lib/motion-tokens";
 import {
   isOptimisticTodoId,
   MAX_TODO_TITLE_LENGTH,
@@ -311,8 +325,8 @@ export function TodoView({
           reduced ? "" : "transition-colors duration-200",
         )}
       >
-        <span className="relative mt-0.5 inline-flex size-5 shrink-0 items-center justify-center">
-          <input
+        <div className="mt-0.5 shrink-0">
+          <Checkbox
             ref={(element) => {
               if (element) {
                 checkboxRefs.current.set(todo.id, element);
@@ -320,7 +334,6 @@ export function TodoView({
                 checkboxRefs.current.delete(todo.id);
               }
             }}
-            type="checkbox"
             checked={todo.completed}
             disabled={optimistic}
             onChange={(event) => void handleToggle(todo, event.target.checked)}
@@ -335,14 +348,8 @@ export function TodoView({
                 ? `取消完成 ${todo.title}`
                 : `标记完成 ${todo.title}`
             }
-            className="peer size-5 cursor-pointer appearance-none rounded-full border border-border-strong bg-background outline-none transition-colors checked:border-primary checked:bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-default motion-reduce:transition-none"
           />
-          <AppIcon
-            icon={Check}
-            size={12}
-            className="pointer-events-none absolute size-3 text-primary-foreground opacity-0 transition-opacity duration-150 peer-checked:opacity-100 motion-reduce:transition-none"
-          />
-        </span>
+        </div>
 
         <div className="min-w-0 flex-1">
           <p
@@ -379,52 +386,45 @@ export function TodoView({
         >
           {!todo.completed ? (
             <>
-              <Button
+              <IconButton
+                icon={IconArrowUp}
                 variant="ghost"
-                size="icon"
+                size="sm"
                 data-todo-action="move-up"
                 aria-label={`上移待办 ${todo.title}`}
                 disabled={busy || isFirstPending}
                 onClick={() => void handleMove(todo, "up")}
-                className="size-7"
-              >
-                <AppIcon icon={ArrowUp} size={13} className="size-3.5" />
-              </Button>
-              <Button
+              />
+              <IconButton
+                icon={IconArrowDown}
                 variant="ghost"
-                size="icon"
+                size="sm"
                 data-todo-action="move-down"
                 aria-label={`下移待办 ${todo.title}`}
                 disabled={busy || isLastPending}
                 onClick={() => void handleMove(todo, "down")}
-                className="size-7"
-              >
-                <AppIcon icon={ArrowDown} size={13} className="size-3.5" />
-              </Button>
+              />
             </>
           ) : null}
-          <Button
+          <IconButton
+            icon={IconPencil}
             variant="ghost"
-            size="icon"
+            size="sm"
             data-todo-action="edit"
             aria-label={`编辑待办 ${todo.title}`}
             disabled={busy}
             onClick={(event) => onEdit(todo, event.currentTarget)}
-            className="size-7"
-          >
-            <AppIcon icon={Pencil} size={13} className="size-3.5" />
-          </Button>
-          <Button
+          />
+          <IconButton
+            icon={IconTrash}
             variant="ghost"
-            size="icon"
+            size="sm"
             data-todo-action="delete"
             aria-label={`删除待办 ${todo.title}`}
             disabled={busy}
             onClick={() => void handleDelete(todo)}
-            className="size-7 hover:bg-destructive/10 hover:text-destructive"
-          >
-            <AppIcon icon={Trash} size={13} className="size-3.5" />
-          </Button>
+            className="app-icon-danger"
+          />
         </div>
       </motion.div>
     );
@@ -438,29 +438,29 @@ export function TodoView({
         </h2>
         <form
           onSubmit={(event) => void handleCreateSubmit(event)}
-          className="flex items-center gap-1 rounded-full border border-border-strong bg-background p-1 pl-4 transition-colors focus-within:border-border-strong focus-within:ring-2 focus-within:ring-foreground/20"
+          className="flex items-start gap-2"
         >
-          <input
-            ref={inputRef}
-            type="text"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="添加待办，回车保存"
-            aria-label="添加待办标题"
-            autoComplete="off"
-            maxLength={MAX_TODO_TITLE_LENGTH}
-            className="h-9 min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground/60 outline-none"
-          />
-          <Button
+          <div className="min-w-0 flex-1">
+            <Input
+              ref={inputRef}
+              type="text"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="添加待办，回车保存"
+              aria-label="添加待办标题"
+              autoComplete="off"
+              maxLength={MAX_TODO_TITLE_LENGTH}
+            />
+          </div>
+          <IconButton
             type="submit"
+            icon={IconPlus}
             variant="primary"
-            size="icon"
+            size="md"
             aria-label="添加待办"
             disabled={!draft.trim() || creating}
             className="shrink-0"
-          >
-            <AppIcon icon={Plus} size={15} className="size-4" />
-          </Button>
+          />
         </form>
       </div>
 
@@ -471,16 +471,16 @@ export function TodoView({
           className="space-y-2"
         >
           {[0, 1, 2].map((item) => (
-            <div
-              key={item}
-              className="h-[46px] animate-pulse rounded-2xl border border-border bg-card"
-            />
+            <Skeleton key={item} variant="rect" height={46} />
           ))}
         </div>
       ) : sortedTodos.length === 0 ? (
-        <div className="flex items-center justify-center rounded-2xl border border-dashed border-border bg-background px-6 py-12 text-center text-sm text-muted-foreground">
-          在上方输入标题，按回车添加第一条待办。
-        </div>
+        <EmptyState
+          type="no-data"
+          title="暂无待办"
+          description="在上方输入标题，按回车添加第一条待办。"
+          icon={<IconChecklist size={18} />}
+        />
       ) : (
         <LayoutGroup id="todo-list">
           <motion.div role="list" aria-label="待办列表" className="space-y-2">
@@ -512,7 +512,6 @@ export function TodoView({
                     aria-label="清除已完成"
                     disabled={clearing}
                     onClick={() => void handleClearCompleted()}
-                    className="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground"
                   >
                     清除已完成
                   </Button>

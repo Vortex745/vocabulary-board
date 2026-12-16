@@ -1,18 +1,69 @@
 import { useRef, useState, type FormEvent, type RefObject } from "react";
 import {
   Alert,
-  AlertContent,
-  AlertIcon,
-  AlertTitle,
-  AppIcon,
   Button,
-  Dialog,
-  DialogContent,
+  IconButton,
   Input,
-  StatefulButton,
-  type ButtonState,
-} from "@vocabulary-board/ui";
-import { Eye, EyeOff } from "kubai-icons-react/line";
+} from "@sakaniui/react";
+import { IconEye, IconEyeOff } from "@sakaniui/react/icons";
+import { AppModal } from "../../components/AppModal";
+
+type VaultButtonState = "idle" | "loading" | "success" | "error";
+
+function PasswordField({
+  id,
+  label,
+  value,
+  onChange,
+  showPassword,
+  onToggleVisibility,
+  autoComplete,
+  placeholder,
+  inputRef,
+  hideToggle = false,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+  showPassword: boolean;
+  onToggleVisibility: () => void;
+  autoComplete: string;
+  placeholder: string;
+  inputRef?: RefObject<HTMLInputElement | null>;
+  hideToggle?: boolean;
+}) {
+  return (
+    <div className="space-y-2">
+      <label htmlFor={id} className="app-field-label">
+        {label}
+      </label>
+      <div className="app-field-row">
+        <div className="app-field-pill min-w-0 flex-1">
+          <Input
+            ref={inputRef}
+            id={id}
+            unstyled
+            type={showPassword ? "text" : "password"}
+            autoComplete={autoComplete}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder={placeholder}
+          />
+        </div>
+        {hideToggle ? null : (
+          <IconButton
+            icon={showPassword ? IconEyeOff : IconEye}
+            variant="ghost"
+            size="sm"
+            aria-label={showPassword ? "隐藏密码" : "显示密码"}
+            onClick={onToggleVisibility}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
 
 export interface SetupVaultModalProps {
   open: boolean;
@@ -32,7 +83,7 @@ function SetupVaultBody({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [buttonState, setButtonState] = useState<ButtonState>("idle");
+  const [buttonState, setButtonState] = useState<VaultButtonState>("idle");
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (event: FormEvent) => {
@@ -58,55 +109,40 @@ function SetupVaultBody({
     }
   };
 
-  return (
-    <form
-      onSubmit={(event) => void handleSubmit(event)}
-      className="space-y-4"
-    >
-      <Alert variant="warning">
-        <AlertIcon />
-        <AlertContent>
-          <AlertTitle>主密码不可找回</AlertTitle>
-        </AlertContent>
-      </Alert>
+  const loading = buttonState === "loading";
 
-      <Input
-        ref={firstInputRef}
+  return (
+    <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
+      <Alert color="warning" title="主密码不可找回" />
+
+      <PasswordField
+        id="vault-setup-password"
         label="主密码"
-        type={showPassword ? "text" : "password"}
-        autoComplete="new-password"
         value={password}
         onChange={(nextValue) => {
           setPassword(nextValue);
           if (error) setError(null);
         }}
+        showPassword={showPassword}
+        onToggleVisibility={() => setShowPassword((prev) => !prev)}
+        autoComplete="new-password"
         placeholder="至少 4 位"
-        rightIcon={
-          <button
-            type="button"
-            aria-label={showPassword ? "隐藏密码" : "显示密码"}
-            onClick={() => setShowPassword((prev) => !prev)}
-            className="rounded-full text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
-          >
-            <AppIcon
-              icon={showPassword ? EyeOff : Eye}
-              size={16}
-              className="size-4"
-            />
-          </button>
-        }
+        inputRef={firstInputRef}
       />
 
-      <Input
+      <PasswordField
+        id="vault-setup-confirm-password"
         label="确认密码"
-        type={showPassword ? "text" : "password"}
-        autoComplete="new-password"
         value={confirmPassword}
         onChange={(nextValue) => {
           setConfirmPassword(nextValue);
           if (error) setError(null);
         }}
+        showPassword={showPassword}
+        onToggleVisibility={() => setShowPassword((prev) => !prev)}
+        autoComplete="new-password"
         placeholder="再次输入"
+        hideToggle
       />
 
       {error ? (
@@ -124,21 +160,25 @@ function SetupVaultBody({
           variant="secondary"
           size="sm"
           onClick={onClose}
-          disabled={buttonState === "loading"}
+          disabled={loading}
         >
           取消
         </Button>
-        <StatefulButton
+        <Button
           type="submit"
           variant="primary"
           size="sm"
-          state={buttonState}
-          loadingText="开启中"
-          successText="已开启"
-          errorText="重试"
+          loading={loading}
+          disabled={loading}
         >
-          开启
-        </StatefulButton>
+          {loading
+            ? "开启中"
+            : buttonState === "success"
+              ? "已开启"
+              : buttonState === "error"
+                ? "重试"
+                : "开启"}
+        </Button>
       </div>
     </form>
   );
@@ -152,21 +192,18 @@ export function SetupVaultModal({
   const firstInputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        title="开启私密空间"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          firstInputRef.current?.focus({ preventScroll: true });
-        }}
-      >
-        <SetupVaultBody
-          firstInputRef={firstInputRef}
-          onClose={() => onOpenChange(false)}
-          onSetup={onSetup}
-        />
-      </DialogContent>
-    </Dialog>
+    <AppModal
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title="开启私密空间"
+      initialFocusRef={firstInputRef}
+    >
+      <SetupVaultBody
+        firstInputRef={firstInputRef}
+        onClose={() => onOpenChange(false)}
+        onSetup={onSetup}
+      />
+    </AppModal>
   );
 }
 
@@ -190,7 +227,7 @@ function UnlockVaultBody({
 }) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [buttonState, setButtonState] = useState<ButtonState>("idle");
+  const [buttonState, setButtonState] = useState<VaultButtonState>("idle");
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (event: FormEvent) => {
@@ -212,38 +249,33 @@ function UnlockVaultBody({
     }
   };
 
+  const loading = buttonState === "loading";
+
   return (
-    <form
-      onSubmit={(event) => void handleSubmit(event)}
-      className="space-y-4"
-    >
-      <Input
-        ref={inputRef}
+    <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
+      <PasswordField
+        id="vault-unlock-password"
         label="主密码"
-        type={showPassword ? "text" : "password"}
-        autoComplete="current-password"
         value={password}
         onChange={(nextValue) => {
           setPassword(nextValue);
           if (error) setError(null);
         }}
-        error={error ?? undefined}
+        showPassword={showPassword}
+        onToggleVisibility={() => setShowPassword((prev) => !prev)}
+        autoComplete="current-password"
         placeholder="输入主密码"
-        rightIcon={
-          <button
-            type="button"
-            aria-label={showPassword ? "隐藏密码" : "显示密码"}
-            onClick={() => setShowPassword((prev) => !prev)}
-            className="rounded-full text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
-          >
-            <AppIcon
-              icon={showPassword ? EyeOff : Eye}
-              size={16}
-              className="size-4"
-            />
-          </button>
-        }
+        inputRef={inputRef}
       />
+
+      {error ? (
+        <p
+          role="alert"
+          className="rounded-2xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs text-destructive"
+        >
+          {error}
+        </p>
+      ) : null}
 
       <div className="flex items-center justify-between gap-2 pt-1">
         <Button
@@ -254,7 +286,7 @@ function UnlockVaultBody({
             onClose();
             onForgotPassword();
           }}
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+          className="app-btn-danger-text"
         >
           忘记密码
         </Button>
@@ -265,21 +297,25 @@ function UnlockVaultBody({
             variant="secondary"
             size="sm"
             onClick={onClose}
-            disabled={buttonState === "loading"}
+            disabled={loading}
           >
             取消
           </Button>
-          <StatefulButton
+          <Button
             type="submit"
             variant="primary"
             size="sm"
-            state={buttonState}
-            loadingText="解锁中"
-            successText="已解锁"
-            errorText="重试"
+            loading={loading}
+            disabled={loading}
           >
-            解锁
-          </StatefulButton>
+            {loading
+              ? "解锁中"
+              : buttonState === "success"
+                ? "已解锁"
+                : buttonState === "error"
+                  ? "重试"
+                  : "解锁"}
+          </Button>
         </div>
       </div>
     </form>
@@ -295,22 +331,19 @@ export function UnlockVaultModal({
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        title="解锁私密空间"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          inputRef.current?.focus({ preventScroll: true });
-        }}
-      >
-        <UnlockVaultBody
-          inputRef={inputRef}
-          onClose={() => onOpenChange(false)}
-          onUnlock={onUnlock}
-          onForgotPassword={onForgotPassword}
-        />
-      </DialogContent>
-    </Dialog>
+    <AppModal
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title="解锁私密空间"
+      initialFocusRef={inputRef}
+    >
+      <UnlockVaultBody
+        inputRef={inputRef}
+        onClose={() => onOpenChange(false)}
+        onUnlock={onUnlock}
+        onForgotPassword={onForgotPassword}
+      />
+    </AppModal>
   );
 }
 
@@ -332,7 +365,7 @@ function ChangePasswordBody({
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
-  const [buttonState, setButtonState] = useState<ButtonState>("idle");
+  const [buttonState, setButtonState] = useState<VaultButtonState>("idle");
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (event: FormEvent) => {
@@ -362,19 +395,18 @@ function ChangePasswordBody({
     }
   };
 
+  const loading = buttonState === "loading";
+
   return (
-    <form
-      onSubmit={(event) => void handleSubmit(event)}
-      className="space-y-4"
-    >
+    <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
       <Input
         ref={oldInputRef}
         label="原密码"
         type="password"
         autoComplete="current-password"
         value={oldPassword}
-        onChange={(nextValue) => {
-          setOldPassword(nextValue);
+        onChange={(event) => {
+          setOldPassword(event.target.value);
           if (error) setError(null);
         }}
         placeholder="输入原密码"
@@ -385,8 +417,8 @@ function ChangePasswordBody({
         type="password"
         autoComplete="new-password"
         value={newPassword}
-        onChange={(nextValue) => {
-          setNewPassword(nextValue);
+        onChange={(event) => {
+          setNewPassword(event.target.value);
           if (error) setError(null);
         }}
         placeholder="至少 4 位"
@@ -397,8 +429,8 @@ function ChangePasswordBody({
         type="password"
         autoComplete="new-password"
         value={confirmNewPassword}
-        onChange={(nextValue) => {
-          setConfirmNewPassword(nextValue);
+        onChange={(event) => {
+          setConfirmNewPassword(event.target.value);
           if (error) setError(null);
         }}
         placeholder="再次输入"
@@ -419,21 +451,25 @@ function ChangePasswordBody({
           variant="secondary"
           size="sm"
           onClick={onClose}
-          disabled={buttonState === "loading"}
+          disabled={loading}
         >
           取消
         </Button>
-        <StatefulButton
+        <Button
           type="submit"
           variant="primary"
           size="sm"
-          state={buttonState}
-          loadingText="保存中"
-          successText="已保存"
-          errorText="重试"
+          loading={loading}
+          disabled={loading}
         >
-          保存
-        </StatefulButton>
+          {loading
+            ? "保存中"
+            : buttonState === "success"
+              ? "已保存"
+              : buttonState === "error"
+                ? "重试"
+                : "保存"}
+        </Button>
       </div>
     </form>
   );
@@ -447,21 +483,18 @@ export function ChangePasswordModal({
   const oldInputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        title="修改主密码"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          oldInputRef.current?.focus({ preventScroll: true });
-        }}
-      >
-        <ChangePasswordBody
-          oldInputRef={oldInputRef}
-          onClose={() => onOpenChange(false)}
-          onChangePassword={onChangePassword}
-        />
-      </DialogContent>
-    </Dialog>
+    <AppModal
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title="修改主密码"
+      initialFocusRef={oldInputRef}
+    >
+      <ChangePasswordBody
+        oldInputRef={oldInputRef}
+        onClose={() => onOpenChange(false)}
+        onChangePassword={onChangePassword}
+      />
+    </AppModal>
   );
 }
 
@@ -481,7 +514,7 @@ function ResetVaultBody({
   onResetAndWipe: (confirmPhrase: string) => Promise<void>;
 }) {
   const [confirmPhrase, setConfirmPhrase] = useState("");
-  const [buttonState, setButtonState] = useState<ButtonState>("idle");
+  const [buttonState, setButtonState] = useState<VaultButtonState>("idle");
   const [error, setError] = useState<string | null>(null);
 
   const phraseMatches = confirmPhrase === "RESET";
@@ -505,30 +538,22 @@ function ResetVaultBody({
     }
   };
 
+  const loading = buttonState === "loading";
+
   return (
-    <form
-      onSubmit={(event) => void handleSubmit(event)}
-      className="space-y-4"
-    >
-      <Alert variant="destructive">
-        <AlertIcon />
-        <AlertContent>
-          <AlertTitle>将永久清空全部私密数据</AlertTitle>
-        </AlertContent>
-      </Alert>
+    <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
+      <Alert color="danger" title="将永久清空全部私密数据" />
 
       <Input
         ref={inputRef}
         label="输入 RESET 确认"
         value={confirmPhrase}
-        onChange={(nextValue) => {
-          setConfirmPhrase(nextValue);
+        onChange={(event) => {
+          setConfirmPhrase(event.target.value);
           if (error) setError(null);
         }}
         placeholder="RESET"
-        classNames={{
-          input: "font-mono",
-        }}
+        className="app-mono-field"
       />
 
       {error ? (
@@ -546,23 +571,25 @@ function ResetVaultBody({
           variant="secondary"
           size="sm"
           onClick={onClose}
-          disabled={buttonState === "loading"}
+          disabled={loading}
         >
           取消
         </Button>
-        <StatefulButton
+        <Button
           type="submit"
-          variant="primary"
+          variant="destructive"
           size="sm"
-          state={buttonState}
-          disabled={!phraseMatches}
-          loadingText="重置中"
-          successText="已重置"
-          errorText="重试"
-          className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          loading={loading}
+          disabled={!phraseMatches || loading}
         >
-          清空重置
-        </StatefulButton>
+          {loading
+            ? "重置中"
+            : buttonState === "success"
+              ? "已重置"
+              : buttonState === "error"
+                ? "重试"
+                : "清空重置"}
+        </Button>
       </div>
     </form>
   );
@@ -576,20 +603,17 @@ export function ResetVaultModal({
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        title="重置私密空间"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          inputRef.current?.focus({ preventScroll: true });
-        }}
-      >
-        <ResetVaultBody
-          inputRef={inputRef}
-          onClose={() => onOpenChange(false)}
-          onResetAndWipe={onResetAndWipe}
-        />
-      </DialogContent>
-    </Dialog>
+    <AppModal
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title="重置私密空间"
+      initialFocusRef={inputRef}
+    >
+      <ResetVaultBody
+        inputRef={inputRef}
+        onClose={() => onOpenChange(false)}
+        onResetAndWipe={onResetAndWipe}
+      />
+    </AppModal>
   );
 }

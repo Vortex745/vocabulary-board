@@ -20,6 +20,7 @@
     "test": "turbo run test"
   },
   "devDependencies": {
+    "@antithesishq/bombadil": "^0.8.1",
     "oxlint": "^1.0.0",
     "turbo": "^2.5.0",
     "typescript": "^5.8.0"

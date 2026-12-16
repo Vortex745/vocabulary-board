@@ -7,7 +7,6 @@ import type {
   ThemeMode,
   TodoItem,
 } from "@vocabulary-board/core";
-import type { LocaleMessages } from "@vocabulary-board/ui";
 import { countPendingTodos } from "../../lib/todo-helpers";
 
 export type NavSelection =
@@ -35,33 +34,6 @@ export const PRESET_HOTKEYS = [
   "Ctrl+Shift+Space",
   "Ctrl+Alt+P",
 ] as const;
-
-export const LOCALE_MESSAGES: LocaleMessages = {
-  drawer: {
-    close: "关闭面板",
-  },
-  centerMorphModal: {
-    close: "关闭弹窗",
-    dismiss: "关闭弹窗",
-  },
-  statefulButton: {
-    loading: "处理中",
-    success: "已完成",
-    error: "请重试",
-  },
-  tabs: {
-    scrollLeft: "向左滚动标签",
-    scrollRight: "向右滚动标签",
-  },
-  alert: {
-    dismiss: "关闭提示",
-  },
-  animatedToastStack: {
-    dismiss: "关闭通知",
-    region: "通知消息",
-    more: "还有 {count} 条通知",
-  },
-};
 
 const MODIFIER_KEYS = new Set([
   "ctrl",
@@ -180,10 +152,8 @@ export function validateHotkeyInput(rawHotkey: string): string | null {
   return null;
 }
 
-export function getNextThemeMode(current: ThemeMode): ThemeMode {
-  if (current === "light") return "dark";
-  if (current === "dark") return "system";
-  return "light";
+export function getToggledThemeMode(isDark: boolean): ThemeMode {
+  return isDark ? "light" : "dark";
 }
 
 export function resolveEffectiveDark(
