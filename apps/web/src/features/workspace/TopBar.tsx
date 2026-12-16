@@ -2,27 +2,29 @@ import type { MouseEvent, RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { SpaceKind, ThemeMode, VaultStatus } from "@vocabulary-board/core";
 import {
-  AnimatedBadge,
-  AppIcon,
+  Badge,
   Button,
-  cn,
-  motionTokens,
+  IconButton,
+  Input,
   Tooltip,
-} from "@vocabulary-board/ui";
+  TopBar as SakaniTopBar,
+} from "@sakaniui/react";
 import {
-  Kanban,
-  Laptop,
-  Layers,
-  Lock,
-  LockOpen,
-  Menu,
-  Moon,
-  Search,
-  Settings,
-  ShieldCheck,
-  Sun,
-  X,
-} from "kubai-icons-react/line";
+  IconDeviceLaptop,
+  IconLayoutKanban,
+  IconLock,
+  IconLockOpen,
+  IconMenu2,
+  IconMoon,
+  IconSearch,
+  IconSettings,
+  IconShieldCheck,
+  IconStack2,
+  IconSun,
+  IconX,
+} from "@sakaniui/react/icons";
+import { cn } from "../../lib/cn";
+import { motionTokens } from "../../lib/motion-tokens";
 import { WindowControls } from "./WindowControls";
 
 interface TopBarProps {
@@ -73,7 +75,8 @@ export function TopBar({
   onCloseWindow,
 }: TopBarProps) {
   const reduced = useReducedMotion() ?? false;
-  const ThemeIcon = theme === "light" ? Sun : theme === "dark" ? Moon : Laptop;
+  const ThemeIcon =
+    theme === "light" ? IconSun : theme === "dark" ? IconMoon : IconDeviceLaptop;
   const vaultBadgeKey =
     activeSpace === "vault"
       ? "in-vault"
@@ -101,234 +104,198 @@ export function TopBar({
     onToggleMaximiseWindow();
   };
 
+  const brand = (
+    <div className="flex min-w-0 items-center gap-2">
+      <Tooltip title="导航" pointer="bottom-center">
+        <IconButton
+          icon={IconMenu2}
+          variant="ghost"
+          size="sm"
+          aria-label="打开导航侧边栏"
+          onClick={onOpenMobileMenu}
+          className="app-mobile-only"
+        />
+      </Tooltip>
+
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground text-background">
+          <IconStack2 size={15} />
+        </span>
+        <h1 className="font-display hidden truncate text-[15px] font-medium tracking-tight text-foreground sm:block">
+          Vocabulary Board
+        </h1>
+      </div>
+
+      <AnimatePresence mode="popLayout" initial={false}>
+        {activeSpace === "vault" ? (
+          <motion.span
+            key={vaultBadgeKey}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
+            transition={reduced ? { duration: 0.1 } : motionTokens.spring.snappy}
+            className="inline-flex shrink-0"
+          >
+            <Badge
+              variant="success"
+              leftIcon={<IconLockOpen size={12} />}
+            >
+              私密
+            </Badge>
+          </motion.span>
+        ) : vaultStatus.initialized ? (
+          <motion.span
+            key={vaultBadgeKey}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
+            whileTap={reduced ? undefined : { scale: 0.97 }}
+            transition={reduced ? { duration: 0.1 } : motionTokens.spring.snappy}
+            className="inline-flex shrink-0"
+          >
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={vaultStatus.unlocked ? "进入私密空间" : "解锁私密空间"}
+              onClick={
+                vaultStatus.unlocked
+                  ? () => onSwitchSpace("vault")
+                  : onOpenUnlockOrSetupVault
+              }
+              leftIcon={
+                <span
+                  className={cn(
+                    vaultStatus.unlocked ? "text-success" : "text-warning",
+                  )}
+                >
+                  {vaultStatus.unlocked ? (
+                    <IconShieldCheck size={14} />
+                  ) : (
+                    <IconLock size={14} />
+                  )}
+                </span>
+              }
+              className="app-vault-badge"
+            >
+              私密
+            </Button>
+          </motion.span>
+        ) : null}
+      </AnimatePresence>
+    </div>
+  );
+
+  const rightSlot = (
+    <div className="flex h-full min-w-0 flex-1 items-center justify-end gap-2">
+      {!isTodoView ? (
+        <div className="wails-no-drag min-w-0 flex-1 md:max-w-md">
+          <div className="app-search-field">
+            <span className="shrink-0 pl-3 text-muted-foreground">
+              <IconSearch size={16} />
+            </span>
+            <Input
+              unstyled
+              ref={searchInputRef}
+              id="global-prompt-search"
+              name="query"
+              type="search"
+              value={query}
+              onChange={(event) => onQueryChange(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  if (query) {
+                    event.preventDefault();
+                    onQueryChange("");
+                  } else {
+                    event.currentTarget.blur();
+                  }
+                }
+              }}
+              aria-label={activeSpace === "vault" ? "搜索私密空间" : "搜索"}
+              placeholder="搜索"
+              className="min-w-0 flex-1"
+            />
+            {query ? (
+              <IconButton
+                icon={IconX}
+                variant="ghost"
+                size="sm"
+                aria-label="清空搜索"
+                onClick={() => onQueryChange("")}
+              />
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      <div
+        className={cn(
+          "wails-no-drag flex shrink-0 items-center gap-1",
+          showWindowControls && "pr-1",
+        )}
+      >
+        {!isTodoView ? (
+          <Tooltip title="看板模式" pointer="bottom-center">
+            <IconButton
+              icon={IconLayoutKanban}
+              variant="ghost"
+              size="sm"
+              aria-label="进入看板模式"
+              onClick={onEnterBoardMode}
+            />
+          </Tooltip>
+        ) : null}
+
+        <Tooltip title={THEME_LABELS[theme]} pointer="bottom-center">
+          <IconButton
+            icon={ThemeIcon}
+            variant="ghost"
+            size="sm"
+            aria-label={`切换主题，当前${THEME_LABELS[theme]}`}
+            onClick={onCycleTheme}
+          />
+        </Tooltip>
+
+        <Tooltip title="设置" pointer="bottom-center">
+          <IconButton
+            icon={IconSettings}
+            variant="ghost"
+            size="sm"
+            aria-label="打开设置"
+            onClick={onOpenSettings}
+          />
+        </Tooltip>
+      </div>
+
+      {showWindowControls ? (
+        <WindowControls
+          mode="workspace"
+          maximised={isMaximised}
+          onMinimise={onMinimiseWindow}
+          onToggleMaximise={onToggleMaximiseWindow}
+          onClose={onCloseWindow}
+        />
+      ) : null}
+    </div>
+  );
+
   return (
-    <header
+    <div
       onDoubleClick={handleHeaderDoubleClick}
       className={cn(
-        "z-30 shrink-0 border-b border-border bg-background",
+        "z-30 shrink-0",
         showWindowControls && "wails-drag",
       )}
     >
-      <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 md:h-[52px] md:flex-nowrap md:gap-3">
-        <div className="flex min-w-0 items-center gap-2 py-2 pl-3 sm:gap-2.5 sm:pl-4 md:py-0">
-          <Tooltip content="导航" side="bottom">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="打开导航侧边栏"
-              onClick={onOpenMobileMenu}
-              className="shrink-0 md:hidden"
-            >
-              <AppIcon icon={Menu} size={18} className="size-4" />
-            </Button>
-          </Tooltip>
-
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-              <AppIcon icon={Layers} size={15} className="size-3.5" />
-            </span>
-            <h1 className="font-display truncate text-[15px] font-medium tracking-tight text-foreground">
-              Vocabulary Board
-            </h1>
-          </div>
-
-          <AnimatePresence mode="popLayout" initial={false}>
-            {activeSpace === "vault" ? (
-              <motion.span
-                key={vaultBadgeKey}
-                initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
-                transition={
-                  reduced ? { duration: 0.1 } : motionTokens.spring.snappy
-                }
-                className="inline-flex shrink-0"
-              >
-                <AnimatedBadge
-                  status="success"
-                  size="sm"
-                  icon={<AppIcon icon={LockOpen} size={12} className="size-3" />}
-                >
-                  私密
-                </AnimatedBadge>
-              </motion.span>
-            ) : vaultStatus.initialized ? (
-              <motion.button
-                key={vaultBadgeKey}
-                type="button"
-                aria-label={vaultStatus.unlocked ? "进入私密空间" : "解锁私密空间"}
-                onClick={
-                  vaultStatus.unlocked
-                    ? () => onSwitchSpace("vault")
-                    : onOpenUnlockOrSetupVault
-                }
-                initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
-                whileTap={reduced ? undefined : { scale: 0.97 }}
-                transition={
-                  reduced ? { duration: 0.1 } : motionTokens.spring.snappy
-                }
-                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11px] font-medium text-foreground outline-none transition-colors hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
-              >
-                <AppIcon
-                  icon={vaultStatus.unlocked ? ShieldCheck : Lock}
-                  size={12}
-                  className={
-                    vaultStatus.unlocked
-                      ? "size-3 text-(--color-success)"
-                      : "size-3 text-(--color-warning)"
-                  }
-                />
-                <span>私密</span>
-              </motion.button>
-            ) : null}
-          </AnimatePresence>
-        </div>
-
-        <div className="order-last w-full px-3 pb-2.5 md:order-none md:w-auto md:max-w-md md:flex-1 md:px-0 md:pb-0">
-          {!isTodoView ? (
-            <div className="wails-no-drag relative flex h-9 items-center rounded-full border border-border bg-background px-3.5 transition-colors focus-within:border-border-strong focus-within:ring-2 focus-within:ring-foreground/20">
-              <AppIcon
-                icon={Search}
-                size={16}
-                className="mr-2 size-4 text-muted-foreground"
-              />
-              <input
-                ref={searchInputRef}
-                id="global-prompt-search"
-                name="query"
-                type="search"
-                value={query}
-                onChange={(event) => onQueryChange(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    if (query) {
-                      event.preventDefault();
-                      onQueryChange("");
-                    } else {
-                      event.currentTarget.blur();
-                    }
-                  }
-                }}
-                aria-label={activeSpace === "vault" ? "搜索私密空间" : "搜索"}
-                placeholder="搜索"
-                className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none [&::-webkit-search-cancel-button]:hidden"
-              />
-              <div className="relative ml-1 flex shrink-0 items-center justify-end">
-                <AnimatePresence mode="popLayout" initial={false}>
-                  {query ? (
-                    <motion.span
-                      key="clear-search"
-                      initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
-                      transition={
-                        reduced ? { duration: 0.1 } : motionTokens.spring.snappy
-                      }
-                      className="-mr-1.5 inline-flex shrink-0"
-                    >
-                      <Tooltip content="清空" side="bottom">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label="清空搜索"
-                          onClick={() => onQueryChange("")}
-                          className="size-7 shrink-0"
-                        >
-                          <AppIcon icon={X} size={14} className="size-3.5" />
-                        </Button>
-                      </Tooltip>
-                    </motion.span>
-                  ) : null}
-                </AnimatePresence>
-              </div>
-            </div>
-          ) : null}
-        </div>
-
-        <div
-          className={cn(
-            "flex shrink-0 items-center self-stretch",
-            showWindowControls ? "pr-0" : "pr-3 sm:pr-4",
-          )}
-        >
-          <div
-            className={cn(
-              "wails-no-drag flex items-center gap-1 py-2 md:py-0",
-              showWindowControls && "pr-1.5",
-            )}
-          >
-            {!isTodoView ? (
-              <Tooltip content="看板模式" side="bottom">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="进入看板模式"
-                  onClick={onEnterBoardMode}
-                >
-                  <AppIcon icon={Kanban} size={16} className="size-4" />
-                </Button>
-              </Tooltip>
-            ) : null}
-
-            <Tooltip content={THEME_LABELS[theme]} side="bottom">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`切换主题，当前${THEME_LABELS[theme]}`}
-                onClick={onCycleTheme}
-              >
-                <span className="relative inline-grid size-4 place-items-center">
-                  <AnimatePresence mode="popLayout" initial={false}>
-                    <motion.span
-                      key={theme}
-                      initial={
-                        reduced
-                          ? { opacity: 0 }
-                          : { opacity: 0, rotate: -35, scale: 0.72 }
-                      }
-                      animate={{ opacity: 1, rotate: 0, scale: 1 }}
-                      exit={
-                        reduced
-                          ? { opacity: 0 }
-                          : { opacity: 0, rotate: 35, scale: 0.72 }
-                      }
-                      transition={
-                        reduced ? { duration: 0.1 } : motionTokens.spring.snappy
-                      }
-                      className="col-start-1 row-start-1 inline-flex items-center justify-center"
-                    >
-                      <AppIcon icon={ThemeIcon} size={16} className="size-4" />
-                    </motion.span>
-                  </AnimatePresence>
-                </span>
-              </Button>
-            </Tooltip>
-
-            <Tooltip content="设置" side="bottom">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="打开设置"
-                onClick={onOpenSettings}
-              >
-                <AppIcon icon={Settings} size={16} className="size-4" />
-              </Button>
-            </Tooltip>
-          </div>
-
-          {showWindowControls ? (
-            <WindowControls
-              mode="workspace"
-              maximised={isMaximised}
-              onMinimise={onMinimiseWindow}
-              onToggleMaximise={onToggleMaximiseWindow}
-              onClose={onCloseWindow}
-            />
-          ) : null}
-        </div>
-      </div>
-    </header>
+      <SakaniTopBar
+        type="minimal"
+        density="md"
+        showToggle={false}
+        showActions={false}
+        left={brand}
+        rightSlot={rightSlot}
+        className="app-topbar"
+      />
+    </div>
   );
 }

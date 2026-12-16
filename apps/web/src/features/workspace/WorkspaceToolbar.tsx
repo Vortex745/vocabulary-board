@@ -6,21 +6,17 @@ import {
   useReducedMotion,
 } from "motion/react";
 import type { PromptSortBy, SpaceKind } from "@vocabulary-board/core";
+import { Button, SegmentedControl } from "@sakaniui/react";
 import {
-  AppIcon,
-  Button,
-  cn,
-  motionTokens,
-  SegmentedControl,
-} from "@vocabulary-board/ui";
-import {
-  Fingerprint,
-  Lock,
-  Plus,
-  ShieldCheck,
-  Trash,
-  X,
-} from "kubai-icons-react/line";
+  IconFingerprint,
+  IconLock,
+  IconPlus,
+  IconShieldCheck,
+  IconTrash,
+  IconX,
+} from "@sakaniui/react/icons";
+import { cn } from "../../lib/cn";
+import { motionTokens } from "../../lib/motion-tokens";
 import type { TagCountItem } from "../shared/board-helpers";
 
 interface WorkspaceToolbarProps {
@@ -94,14 +90,10 @@ export function WorkspaceToolbar({
           >
             <section
               aria-label="私密空间操作"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-3.5 py-2"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3.5 py-2"
             >
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
-                <AppIcon
-                  icon={ShieldCheck}
-                  size={14}
-                  className="size-3.5 text-(--color-success)"
-                />
+                <IconShieldCheck size={14} className="text-success" />
                 私密空间
               </span>
 
@@ -112,17 +104,17 @@ export function WorkspaceToolbar({
                 <Button
                   variant="secondary"
                   size="sm"
+                  leftIcon={<IconFingerprint size={14} />}
                   onClick={onOpenChangePassword}
                 >
-                  <AppIcon icon={Fingerprint} size={14} className="size-3.5" />
                   改密
                 </Button>
                 <Button
                   variant="primary"
                   size="sm"
+                  leftIcon={<IconLock size={14} />}
                   onClick={() => void onLockVault()}
                 >
-                  <AppIcon icon={Lock} size={14} className="size-3.5" />
                   锁定
                 </Button>
               </div>
@@ -202,8 +194,12 @@ export function WorkspaceToolbar({
                 }
                 className="inline-flex"
               >
-                <Button variant="ghost" size="sm" onClick={onClearFilters}>
-                  <AppIcon icon={X} size={14} className="size-3.5" />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  leftIcon={<IconX size={14} />}
+                  onClick={onClearFilters}
+                >
                   重置
                 </Button>
               </motion.span>
@@ -212,18 +208,19 @@ export function WorkspaceToolbar({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
-          <SegmentedControl
-            label="排序"
-            value={sortBy}
-            onValueChange={(nextValue) =>
-              onSortChange(nextValue as PromptSortBy)
-            }
-            options={[
-              { value: "updatedAt", label: "最近" },
-              { value: "copyCount", label: "常用" },
-              { value: "createdAt", label: "创建" },
-            ]}
-          />
+          <div role="group" aria-label="排序">
+            <SegmentedControl
+              value={sortBy}
+              onChange={(nextValue) =>
+                onSortChange(nextValue as PromptSortBy)
+              }
+              options={[
+                { value: "updatedAt", label: "最近" },
+                { value: "copyCount", label: "常用" },
+                { value: "createdAt", label: "创建" },
+              ]}
+            />
+          </div>
 
           {isTrashView ? (
             <Button
@@ -231,14 +228,18 @@ export function WorkspaceToolbar({
               size="sm"
               disabled={promptCount === 0}
               onClick={onRequestEmptyTrash}
-              className="border-destructive/30 text-destructive hover:bg-destructive/10"
+              leftIcon={<IconTrash size={14} />}
+              className="app-btn-danger-outline"
             >
-              <AppIcon icon={Trash} size={14} className="size-3.5" />
               清空
             </Button>
           ) : (
-            <Button variant="primary" size="sm" onClick={onCreatePrompt}>
-              <AppIcon icon={Plus} size={14} className="size-3.5" />
+            <Button
+              variant="primary"
+              size="sm"
+              leftIcon={<IconPlus size={14} />}
+              onClick={onCreatePrompt}
+            >
               新建
             </Button>
           )}
@@ -279,7 +280,7 @@ export function WorkspaceToolbar({
                   aria-pressed={activeTag === ""}
                   onClick={() => onSelectTag("")}
                   className={cn(
-                    "press relative isolate inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20",
+                    "press relative isolate inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent",
                     activeTag === ""
                       ? "border-transparent text-primary-foreground"
                       : "border-border bg-background text-muted-foreground hover:bg-card hover:text-foreground",
@@ -304,7 +305,7 @@ export function WorkspaceToolbar({
                       aria-pressed={active}
                       onClick={() => onSelectTag(active ? "" : item.tag)}
                       className={cn(
-                        "press relative isolate inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20",
+                        "press relative isolate inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent",
                         active
                           ? "border-transparent text-primary-foreground"
                           : "border-border bg-background text-muted-foreground hover:bg-card hover:text-foreground",
