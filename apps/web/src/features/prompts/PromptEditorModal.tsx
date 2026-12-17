@@ -17,30 +17,26 @@ import type {
   UpdatePromptInput,
 } from "@vocabulary-board/core";
 import {
-  AnimatedBadge,
-  AppIcon,
-  ArcSelect,
-  ArcSwitch,
+  Badge,
   Button,
-  cn,
-  Dialog,
-  DialogContent,
   Input,
-  motionTokens,
-  ScrollArea,
-  StatefulButton,
-  type ButtonState,
-} from "@vocabulary-board/ui";
+  Select,
+  Switch,
+  Textarea,
+} from "@sakaniui/react";
 import {
-  ArrowLeftRight,
-  Check,
-  Lock,
-  Pencil,
-  Plus,
-  Shield,
-  Trash,
-  X,
-} from "kubai-icons-react/line";
+  IconArrowLeftRight,
+  IconCheck,
+  IconLock,
+  IconPencil,
+  IconPlus,
+  IconShieldCheck,
+  IconTrash,
+  IconX,
+} from "@sakaniui/react/icons";
+import { AppModal } from "../../components/AppModal";
+import { cn } from "../../lib/cn";
+import { motionTokens } from "../../lib/motion-tokens";
 import { formatErrorMessage } from "../shared/board-helpers";
 import { UnsavedChangesModal } from "./ConfirmModals";
 
@@ -192,7 +188,9 @@ function PromptEditorBody({
   const [inBoard, setInBoard] = useState(initialSnapshot.inBoard);
   const [content, setContent] = useState(initialSnapshot.content);
 
-  const [saveState, setSaveState] = useState<ButtonState>("idle");
+  const [saveState, setSaveState] = useState<
+    "idle" | "loading" | "success" | "error"
+  >("idle");
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [titleError, setTitleError] = useState<string | undefined>(undefined);
   const [contentError, setContentError] = useState<string | undefined>(
@@ -450,29 +448,23 @@ function PromptEditorBody({
       className="flex min-h-0 flex-1 flex-col"
     >
       {space === "vault" ? (
-        <div className="mb-3">
-          <AnimatedBadge
-            status="neutral"
-            size="sm"
-            icon={<AppIcon icon={Lock} size={12} className="size-3" />}
-          >
+        <div className="mb-stack-md">
+          <Badge variant="success" leftIcon={<IconLock size={12} />}>
             私密
-          </AnimatedBadge>
+          </Badge>
         </div>
       ) : null}
 
-      <ScrollArea
-        scrollbars="hidden"
-        fade={0}
-        className="-mx-1 min-h-0"
-        viewportClassName="space-y-4 px-1 py-0.5"
-        maxHeight="62vh"
-        label="提示词内容"
+      <div
+        role="region"
+        aria-label="提示词内容"
+        className="scrollbar-hide -mx-inline-xs min-h-0 max-h-[62vh] space-y-stack-lg overflow-y-auto px-inset-xs py-inset-xs"
       >
         <Input
           label="标题"
           value={title}
-          onChange={(nextValue) => {
+          onChange={(event) => {
+            const nextValue = event.target.value;
             setTitle(nextValue);
             checkDirty({ ...currentSnapshot, title: nextValue });
             if (titleError && nextValue.trim()) {
@@ -483,12 +475,12 @@ function PromptEditorBody({
           placeholder="标题"
         />
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end">
-          <ArcSelect
+        <div className="grid grid-cols-1 gap-gutter sm:grid-cols-2 sm:items-end">
+          <Select
             id="prompt-editor-category"
             label="分类"
             value={categoryId || UNCATEGORIZED_VALUE}
-            onValueChange={(nextValue) => {
+            onChange={(nextValue) => {
               const nextCategory =
                 nextValue === UNCATEGORIZED_VALUE ? "" : nextValue;
               setCategoryId(nextCategory);
@@ -500,11 +492,12 @@ function PromptEditorBody({
             ]}
           />
 
-          <div className="flex h-10 items-center justify-between rounded-full border border-border bg-background px-4">
+          <div className="flex h-10 items-center justify-between rounded-full border border-border bg-background px-inset-lg">
             <span className="text-sm font-medium text-foreground">加入看板</span>
-            <ArcSwitch
+            <Switch
               checked={inBoard}
-              onCheckedChange={(checked) => {
+              onChange={(event) => {
+                const checked = event.target.checked;
                 setInBoard(checked);
                 checkDirty({ ...currentSnapshot, inBoard: checked });
               }}
@@ -513,8 +506,8 @@ function PromptEditorBody({
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between px-1">
+        <div className="space-y-stack-sm">
+          <div className="flex items-center justify-between px-inset-xs">
             <label
               htmlFor="prompt-editor-tag-input"
               className="text-xs font-medium text-foreground"
@@ -528,36 +521,38 @@ function PromptEditorBody({
             ) : null}
           </div>
 
-          <div className="flex items-center gap-2">
-            <input
-              id="prompt-editor-tag-input"
-              type="text"
-              value={tagDraft}
-              onChange={(event) => {
-                setTagDraft(event.target.value);
-                if (tagError) {
-                  setTagError(null);
-                }
-              }}
-              onKeyDown={handleTagInputKeyDown}
-              disabled={tagBusy}
-              placeholder="输入自定义标签回车"
-              className="h-10 min-w-0 flex-1 rounded-full border border-border bg-background px-4 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus-visible:border-border-strong focus-visible:ring-2 focus-visible:ring-foreground/20 disabled:opacity-60"
-            />
+          <div className="flex items-start gap-inline-sm">
+            <div className="min-w-0 flex-1">
+              <Input
+                id="prompt-editor-tag-input"
+                type="text"
+                value={tagDraft}
+                onChange={(event) => {
+                  setTagDraft(event.target.value);
+                  if (tagError) {
+                    setTagError(null);
+                  }
+                }}
+                onKeyDown={handleTagInputKeyDown}
+                disabled={tagBusy}
+                aria-label="自定义标签"
+                placeholder="输入自定义标签回车"
+              />
+            </div>
             <Button
               type="button"
               variant="secondary"
               size="md"
+              leftIcon={<IconPlus size={16} />}
               onClick={() => void handleCreateAndSelectTag(tagDraft)}
               disabled={!tagDraft.trim() || tagBusy}
             >
-              <AppIcon icon={Plus} size={16} className="size-4" />
               添加
             </Button>
           </div>
 
           {hasTagChips ? (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-inline-sm">
               <AnimatePresence mode="popLayout" initial={false}>
                 {customTags.map((tagItem) => {
                   const isRenaming = renamingTagId === tagItem.id;
@@ -589,7 +584,7 @@ function PromptEditorBody({
                             cancelRenameTag();
                           }
                         }}
-                        className="inline-flex h-8 items-center gap-1 rounded-full border border-border-strong bg-background pl-2.5 pr-1"
+                        className="inline-flex h-8 items-center gap-inline-xs rounded-full border border-border-strong bg-background pl-inset-md pr-inset-xs"
                       >
                         <input
                           ref={renameTagInputRef}
@@ -623,7 +618,7 @@ function PromptEditorBody({
                           onClick={() => void handleCommitRenameTag(tagItem)}
                           className="inline-flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground outline-none transition-opacity hover:opacity-90 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
                         >
-                          <AppIcon icon={Check} size={12} className="size-3" />
+                          <IconCheck size={12} />
                         </button>
                         <button
                           type="button"
@@ -632,7 +627,7 @@ function PromptEditorBody({
                           onClick={cancelRenameTag}
                           className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
                         >
-                          <AppIcon icon={X} size={12} className="size-3" />
+                          <IconX size={12} />
                         </button>
                       </motion.div>
                     );
@@ -656,7 +651,7 @@ function PromptEditorBody({
                           : motionTokens.spring.snappy
                       }
                       className={cn(
-                        "inline-flex h-8 items-center gap-0.5 rounded-full border pl-2.5 pr-1 text-xs font-medium transition-colors",
+                        "inline-flex h-8 items-center gap-inline-xs rounded-full border pl-inset-md pr-inset-xs text-xs font-medium transition-colors",
                         selected
                           ? "border-primary bg-primary text-primary-foreground"
                           : "border-border bg-background text-foreground hover:border-border-strong hover:bg-card",
@@ -667,7 +662,7 @@ function PromptEditorBody({
                         aria-pressed={selected}
                         disabled={tagBusy}
                         onClick={() => handleToggleTag(tagItem.name)}
-                        className="inline-flex h-full items-center pr-1 outline-none focus-visible:underline"
+                        className="inline-flex h-full items-center pr-inset-xs outline-none focus-visible:underline"
                       >
                         #{tagItem.name}
                       </button>
@@ -687,7 +682,7 @@ function PromptEditorBody({
                             : "text-muted-foreground hover:bg-muted hover:text-foreground",
                         )}
                       >
-                        <AppIcon icon={Pencil} size={12} className="size-3" />
+                        <IconPencil size={12} />
                       </button>
                       <button
                         type="button"
@@ -701,7 +696,7 @@ function PromptEditorBody({
                             : "text-muted-foreground hover:bg-destructive/10 hover:text-destructive",
                         )}
                       >
-                        <AppIcon icon={Trash} size={12} className="size-3" />
+                        <IconTrash size={12} />
                       </button>
                     </motion.div>
                   );
@@ -721,7 +716,7 @@ function PromptEditorBody({
                     transition={
                       reduced ? { duration: 0.1 } : motionTokens.spring.snappy
                     }
-                    className="inline-flex h-8 items-center gap-1 rounded-full border border-primary bg-primary pl-2.5 pr-1.5 text-xs font-medium text-primary-foreground"
+                    className="inline-flex h-8 items-center gap-inline-xs rounded-full border border-primary bg-primary pl-inset-md pr-inset-sm text-xs font-medium text-primary-foreground"
                   >
                     <span>#{tag}</span>
                     <button
@@ -731,7 +726,7 @@ function PromptEditorBody({
                       onClick={() => handleToggleTag(tag)}
                       className="inline-flex size-5 items-center justify-center rounded-full text-primary-foreground/80 outline-none transition-colors hover:bg-primary-foreground/15 hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
                     >
-                      <AppIcon icon={X} size={12} className="size-3" />
+                      <IconX size={12} />
                     </button>
                   </motion.span>
                 ))}
@@ -748,7 +743,7 @@ function PromptEditorBody({
                 animate={{ opacity: 1, y: 0 }}
                 exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
                 transition={{ duration: motionTokens.duration.fast }}
-                className="px-1 text-xs text-destructive"
+                className="px-inset-xs text-xs text-destructive"
               >
                 {tagError}
               </motion.p>
@@ -756,8 +751,8 @@ function PromptEditorBody({
           </AnimatePresence>
         </div>
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between px-1">
+        <div className="space-y-stack-sm">
+          <div className="flex items-center justify-between px-inset-xs">
             <label
               htmlFor="prompt-editor-content"
               className="text-xs font-medium text-foreground"
@@ -768,7 +763,7 @@ function PromptEditorBody({
               {content.length}
             </span>
           </div>
-          <textarea
+          <Textarea
             id="prompt-editor-content"
             rows={7}
             value={content}
@@ -783,10 +778,8 @@ function PromptEditorBody({
             aria-invalid={Boolean(contentError) || undefined}
             placeholder="正文"
             className={cn(
-              "scrollbar-hide w-full resize-y rounded-3xl border bg-background px-4 py-3 font-mono text-[13px] leading-relaxed text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors",
-              contentError
-                ? "border-destructive focus-visible:ring-2 focus-visible:ring-destructive/25"
-                : "border-border focus-visible:border-border-strong focus-visible:ring-2 focus-visible:ring-foreground/20",
+              "app-textarea-mono",
+              contentError && "app-textarea-error",
             )}
           />
           <AnimatePresence initial={false}>
@@ -798,7 +791,7 @@ function PromptEditorBody({
                 animate={{ opacity: 1, y: 0 }}
                 exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
                 transition={{ duration: motionTokens.duration.fast }}
-                className="px-1 text-xs text-destructive"
+                className="px-inset-xs text-xs text-destructive"
               >
                 {contentError}
               </motion.p>
@@ -815,16 +808,16 @@ function PromptEditorBody({
               animate={{ opacity: 1, y: 0 }}
               exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
               transition={{ duration: motionTokens.duration.fast }}
-              className="rounded-2xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs text-destructive"
+              className="rounded-2xl border border-destructive/30 bg-destructive/10 px-inset-lg py-inset-sm text-xs text-destructive"
             >
               {formError}
             </motion.p>
           ) : null}
         </AnimatePresence>
-      </ScrollArea>
+      </div>
 
-      <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="mt-stack-lg flex shrink-0 flex-wrap items-center justify-between gap-inline-sm border-t border-border pt-inset-lg">
+        <div className="flex flex-wrap items-center gap-inline-sm">
           {isEditing && prompt ? (
             <>
               <Button
@@ -833,9 +826,9 @@ function PromptEditorBody({
                 size="sm"
                 disabled={deleteBusy || saveState === "loading"}
                 onClick={() => void handleSoftDeleteClick()}
-                className="border-destructive/30 text-destructive hover:bg-destructive/10"
+                leftIcon={<IconTrash size={14} />}
+                className="app-btn-danger-outline"
               >
-                <AppIcon icon={Trash} size={14} className="size-3.5" />
                 删除
               </Button>
 
@@ -846,12 +839,14 @@ function PromptEditorBody({
                   size="sm"
                   disabled={saveState === "loading"}
                   onClick={handleMoveSpaceClick}
+                  leftIcon={
+                    prompt.space === "public" ? (
+                      <IconShieldCheck size={14} />
+                    ) : (
+                      <IconArrowLeftRight size={14} />
+                    )
+                  }
                 >
-                  <AppIcon
-                    icon={prompt.space === "public" ? Shield : ArrowLeftRight}
-                    size={14}
-                    className="size-3.5"
-                  />
                   {prompt.space === "public" ? "移入私密" : "移出普通"}
                 </Button>
               ) : null}
@@ -859,7 +854,7 @@ function PromptEditorBody({
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-inline-sm">
           <Button
             type="button"
             variant="ghost"
@@ -869,17 +864,23 @@ function PromptEditorBody({
           >
             取消
           </Button>
-          <StatefulButton
+          <Button
             type="submit"
             variant="primary"
             size="sm"
-            state={saveState}
-            loadingText="保存中"
-            successText="已保存"
-            errorText="重试"
+            loading={saveState === "loading"}
+            disabled={saveState === "loading"}
           >
-            {isEditing ? "保存" : "创建"}
-          </StatefulButton>
+            {saveState === "loading"
+              ? "保存中"
+              : saveState === "error"
+                ? "重试"
+                : saveState === "success"
+                  ? "已保存"
+                  : isEditing
+                    ? "保存"
+                    : "创建"}
+          </Button>
         </div>
       </div>
     </form>
@@ -964,42 +965,42 @@ export function PromptEditorModal({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleModalOpenChange}>
-        <DialogContent
-          title={activePrompt !== null ? "编辑提示词" : "新建提示词"}
-          style={{ ["--dialog-max-width" as string]: "520px" }}
-          onEscapeKeyDown={(event) => {
-            if (renamingTagRef.current) {
-              event.preventDefault();
-            }
+      <AppModal
+        open={open}
+        onClose={() => handleModalOpenChange(false)}
+        title={activePrompt !== null ? "编辑提示词" : "新建提示词"}
+        maxWidth={520}
+        onEscapeKeyDown={(event) => {
+          if (renamingTagRef.current) {
+            event.preventDefault();
+          }
+        }}
+      >
+        <PromptEditorBody
+          key={`${activeSessionKey}-${activePrompt?.id ?? "new"}`}
+          prompt={activePrompt}
+          space={space}
+          defaultCategoryId={defaultCategoryId}
+          categories={categories}
+          customTags={customTags}
+          vaultUnlocked={vaultUnlocked}
+          onDirtyChange={setIsDirty}
+          onRenamingTagChange={handleRenamingTagChange}
+          onRequestClose={handleRequestClose}
+          onForceClose={() => {
+            setConfirmDiscardOpen(false);
+            setIsDirty(false);
+            onOpenChange(false);
           }}
-        >
-          <PromptEditorBody
-            key={`${activeSessionKey}-${activePrompt?.id ?? "new"}`}
-            prompt={activePrompt}
-            space={space}
-            defaultCategoryId={defaultCategoryId}
-            categories={categories}
-            customTags={customTags}
-            vaultUnlocked={vaultUnlocked}
-            onDirtyChange={setIsDirty}
-            onRenamingTagChange={handleRenamingTagChange}
-            onRequestClose={handleRequestClose}
-            onForceClose={() => {
-              setConfirmDiscardOpen(false);
-              setIsDirty(false);
-              onOpenChange(false);
-            }}
-            onCreate={onCreate}
-            onUpdate={onUpdate}
-            onSoftDelete={onSoftDelete}
-            onRequestMoveSpace={onRequestMoveSpace}
-            onCreateTag={onCreateTag}
-            onRenameTag={onRenameTag}
-            onDeleteTag={onDeleteTag}
-          />
-        </DialogContent>
-      </Dialog>
+          onCreate={onCreate}
+          onUpdate={onUpdate}
+          onSoftDelete={onSoftDelete}
+          onRequestMoveSpace={onRequestMoveSpace}
+          onCreateTag={onCreateTag}
+          onRenameTag={onRenameTag}
+          onDeleteTag={onDeleteTag}
+        />
+      </AppModal>
 
       <UnsavedChangesModal
         open={confirmDiscardOpen}

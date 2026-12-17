@@ -4,9 +4,18 @@ import type {
   PromptItem,
   SpaceKind,
   TagItem,
+  TodoItem,
   WindowState,
 } from "@vocabulary-board/core";
 import type { BoardBridge } from "./bridge";
+import {
+  nextPendingTopSortOrder,
+  normalizeTodoDueDate,
+  normalizeTodoNote,
+  normalizeTodoScope,
+  normalizeTodoTitle,
+  sortTodos,
+} from "./todo-helpers";
 
 function normalizeTags(tags: readonly string[]): string[] {
   const seen = new Set<string>();
@@ -208,6 +217,7 @@ export function createMockBridge(): BoardBridge {
     ...item,
     tags: [...item.tags],
   }));
+  let todos: TodoItem[] = [];
   let settings: AppSettings = {
     theme: "system",
     globalHotkey: "Alt+Space",
@@ -242,6 +252,22 @@ export function createMockBridge(): BoardBridge {
   };
 
   const nowIso = () => new Date().toISOString();
+  let todoClockMs = 0;
+  const nextTodoNow = () => {
+    const now = Date.now();
+    todoClockMs = now > todoClockMs ? now : todoClockMs + 1;
+    return new Date(todoClockMs).toISOString();
+  };
+
+  const cloneTodo = (item: TodoItem): TodoItem => ({ ...item });
+
+  const findTodo = (id: string): TodoItem => {
+    const todo = todos.find((item) => item.id === id);
+    if (!todo) {
+      throw new Error("待办不存在");
+    }
+    return todo;
+  };
 
   const assertVaultAccess = (vaultToken: string) => {
     if (!vaultPassword) {
@@ -617,6 +643,115 @@ export function createMockBridge(): BoardBridge {
         prompt.updatedAt = nowIso();
         ensureSpaceTags(targetSpace, prompt.tags);
         return { ...prompt, tags: [...prompt.tags] };
+      },
+    },
+    todos: {
+      list: async () => sortTodos(todos).map(cloneTodo),
+      create: async (title, note, scope, dueDate) => {
+        const cleanTitle = normalizeTodoTitle(title);
+        const cleanNote = normalizeTodoNote(note);
+        const cleanScope = normalizeTodoScope(scope);
+        const cleanDueDate = normalizeTodoDueDate(cleanScope, dueDate);
+        const now = nextTodoNow();
+        const created: TodoItem = {
+          id: nextId("todo"),
+          title: cleanTitle,
+          note: cleanNote,
+          scope: cleanScope,
+          dueDate: cleanDueDate,
+          completed: false,
+          sortOrder: nextPendingTopSortOrder(todos, cleanScope),
+          createdAt: now,
+          updatedAt: now,
+          completedAt: null,
+        };
+        todos.push(created);
+        return cloneTodo(created);
+      },
+      update: async (id, title, note, scope, dueDate) => {
+        const todo = findTodo(id);
+        const cleanTitle = normalizeTodoTitle(title);
+        const cleanNote = normalizeTodoNote(note);
+        const cleanScope = normalizeTodoScope(scope);
+        const cleanDueDate = normalizeTodoDueDate(cleanScope, dueDate);
+        if (todo.scope !== cleanScope && !todo.completed) {
+          todo.sortOrder = nextPendingTopSortOrder(todos, cleanScope);
+        }
+        todo.title = cleanTitle;
+        todo.note = cleanNote;
+        todo.scope = cleanScope;
+        todo.dueDate = cleanDueDate;
+        todo.updatedAt = nextTodoNow();
+        return cloneTodo(todo);
+      },
+      setCompleted: async (id, completed) => {
+        const todo = findTodo(id);
+        if (todo.completed === completed) {
+          return cloneTodo(todo);
+        }
+        const now = nextTodoNow();
+        if (completed) {
+          todo.completed = true;
+          todo.completedAt = now;
+          todo.updatedAt = now;
+        } else {
+          todo.completed = false;
+          todo.completedAt = null;
+          todo.sortOrder = nextPendingTopSortOrder(todos, todo.scope);
+          todo.updatedAt = now;
+        }
+        return cloneTodo(todo);
+      },
+      reorder: async (scope, orderedIds) => {
+        const cleanScope = normalizeTodoScope(scope);
+        const pendingIds = todos
+          .filter((item) => !item.completed && item.scope === cleanScope)
+          .map((item) => item.id);
+        const pendingSet = new Set(pendingIds);
+        const seen = new Set<string>();
+        const normalized: string[] = [];
+        for (const raw of orderedIds) {
+          const id = raw.trim();
+          if (!id) {
+            throw new Error("待办 id 不能为空");
+          }
+          if (seen.has(id)) {
+            throw new Error("排序列表包含重复待办");
+          }
+          if (!pendingSet.has(id)) {
+            throw new Error("排序列表包含无效待办");
+          }
+          seen.add(id);
+          normalized.push(id);
+        }
+        if (seen.size !== pendingSet.size) {
+          throw new Error("排序列表缺少未完成待办");
+        }
+        if (normalized.length === 0) {
+          return;
+        }
+        const now = nextTodoNow();
+        for (let index = 0; index < normalized.length; index += 1) {
+          const id = normalized[index];
+          if (id === undefined) continue;
+          const todo = todos.find((item) => item.id === id);
+          if (todo) {
+            todo.sortOrder = index;
+            todo.updatedAt = now;
+          }
+        }
+      },
+      delete: async (id) => {
+        const todo = findTodo(id);
+        todos = todos.filter((item) => item.id !== todo.id);
+      },
+      clearCompleted: async (scope) => {
+        const cleanScope = normalizeTodoScope(scope);
+        const before = todos.length;
+        todos = todos.filter(
+          (item) => !(item.completed && item.scope === cleanScope),
+        );
+        return before - todos.length;
       },
     },
     vault: {

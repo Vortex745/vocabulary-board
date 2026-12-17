@@ -7,22 +7,23 @@ import {
 } from "motion/react";
 import type { PromptItem, SpaceKind } from "@vocabulary-board/core";
 import {
-  AppIcon,
-  Button,
-  CARD_TARGET_CLASS,
+  Badge,
   Card,
-  cn,
-  motionTokens,
-  ScrollArea,
+  EmptyState,
+  IconButton,
+  Skeleton,
   Tooltip,
-} from "@vocabulary-board/ui";
+} from "@sakaniui/react";
 import {
-  Check,
-  FileText,
-  Lock,
-  Pin,
-  SquareArrowUpRight,
-} from "kubai-icons-react/line";
+  IconArrowUpRight,
+  IconCheck,
+  IconFileText,
+  IconLock,
+  IconPin,
+  IconPinFilled,
+} from "@sakaniui/react/icons";
+import { cn } from "../../lib/cn";
+import { motionTokens } from "../../lib/motion-tokens";
 import { WindowControls } from "../workspace/WindowControls";
 
 const MAX_ANIMATED_BOARD_LAYOUT_ITEMS = 48;
@@ -91,17 +92,13 @@ export function CompactBoardView({
     <>
       <header
         className={cn(
-          "flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border pl-3",
-          showWindowControls ? "wails-drag pr-0" : "pr-3",
+          "flex h-11 shrink-0 items-center justify-between gap-inline-sm border-b border-border pl-inset-md",
+          showWindowControls ? "wails-drag pr-0" : "pr-inset-md",
         )}
       >
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-inline-sm">
           {activeSpace === "vault" ? (
-            <AppIcon
-              icon={Lock}
-              size={14}
-              className="size-3.5 shrink-0 text-(--color-success)"
-            />
+            <IconLock size={14} className="shrink-0 text-success" />
           ) : null}
           <h1 className="font-display truncate text-sm font-medium tracking-tight text-foreground">
             {viewTitle}
@@ -111,48 +108,33 @@ export function CompactBoardView({
         <div className="flex h-full shrink-0 items-center">
           <div
             className={cn(
-              "wails-no-drag flex items-center gap-1",
-              showWindowControls && "pr-1",
+              "wails-no-drag flex items-center gap-inline-xs",
+              showWindowControls && "pr-inset-xs",
             )}
           >
-            <Tooltip content={pinned ? "取消置顶" : "置顶并锁定尺寸"} side="bottom">
-              <Button
+            <Tooltip
+              title={pinned ? "取消置顶" : "置顶并锁定尺寸"}
+              pointer="bottom-center"
+            >
+              <IconButton
+                icon={pinned ? IconPinFilled : IconPin}
                 variant="ghost"
-                size="icon"
+                size="sm"
                 aria-label={pinned ? "取消置顶" : "置顶窗口"}
                 aria-pressed={pinned}
                 onClick={onTogglePin}
                 className={cn(pinned && "text-foreground")}
-              >
-                <motion.span
-                  key={pinned ? "pinned" : "unpinned"}
-                  initial={
-                    reduced
-                      ? false
-                      : { scale: 0.84, rotate: pinned ? -14 : 14 }
-                  }
-                  animate={{ scale: 1, rotate: 0 }}
-                  transition={motionTokens.spring.snappy}
-                  className="inline-flex items-center justify-center"
-                >
-                  <AppIcon icon={Pin} filled={pinned} size={16} className="size-4" />
-                </motion.span>
-              </Button>
+              />
             </Tooltip>
 
-            <Tooltip content="退出看板" side="bottom">
-              <Button
+            <Tooltip title="退出看板" pointer="bottom-center">
+              <IconButton
+                icon={IconArrowUpRight}
                 variant="ghost"
-                size="icon"
+                size="sm"
                 aria-label="退出看板模式"
                 onClick={onExitBoard}
-              >
-                <AppIcon
-                  icon={SquareArrowUpRight}
-                  size={16}
-                  className="size-4"
-                />
-              </Button>
+              />
             </Tooltip>
           </div>
 
@@ -162,10 +144,10 @@ export function CompactBoardView({
         </div>
       </header>
 
-      <ScrollArea
-        className="min-h-0 flex-1"
-        viewportClassName="p-2.5"
-        label="看板提示词列表"
+      <div
+        role="region"
+        aria-label="看板提示词列表"
+        className="scrollbar-hide min-h-0 flex-1 overflow-y-auto p-inset-md"
       >
         <AnimatePresence mode="wait" initial={false}>
           {loading ? (
@@ -180,13 +162,10 @@ export function CompactBoardView({
               }}
               aria-busy="true"
               aria-label="加载中"
-              className="space-y-2"
+              className="space-y-stack-sm"
             >
               {[0, 1, 2, 3].map((item) => (
-                <div
-                  key={item}
-                  className="h-16 animate-pulse rounded-2xl border border-border bg-card"
-                />
+                <Skeleton key={item} variant="rect" height={64} />
               ))}
             </motion.div>
           ) : prompts.length === 0 ? (
@@ -199,14 +178,14 @@ export function CompactBoardView({
                 duration: motionTokens.duration.standard,
                 ease: [...motionTokens.ease.enter],
               }}
-              className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center"
+              className="flex h-full flex-col items-center justify-center px-inset-lg text-center"
             >
-              <span className="inline-flex size-10 items-center justify-center rounded-full bg-card text-muted-foreground">
-                <AppIcon icon={FileText} size={18} className="size-4" />
-              </span>
-              <p className="text-xs font-medium text-muted-foreground">
-                暂无看板条目
-              </p>
+              <EmptyState
+                type="no-data"
+                title="暂无看板条目"
+                icon={<IconFileText size={18} />}
+                className="app-board-empty"
+              />
             </motion.div>
           ) : (
             <LayoutGroup id="compact-board-list">
@@ -221,7 +200,7 @@ export function CompactBoardView({
                 }}
                 role="list"
                 aria-label="看板提示词列表"
-                className="space-y-2"
+                className="space-y-stack-sm"
               >
                 <AnimatePresence mode="popLayout" initial={animateEntrance}>
                   {prompts.map((prompt, index) => {
@@ -270,22 +249,18 @@ export function CompactBoardView({
                         }}
                       >
                         <Card
-                          variant="outlined"
                           interactive
                           className={cn(
-                            "gap-1 px-3 py-2.5 hover:bg-card",
-                            isCopied && "border-border-strong bg-card/60",
+                            "app-board-card",
+                            isCopied && "border-border-strong",
                           )}
                         >
                           <button
                             type="button"
                             onClick={() => void handleCopyItem(prompt)}
-                            className={cn(
-                              CARD_TARGET_CLASS,
-                              "block min-w-0 text-left outline-none",
-                            )}
+                            className="block min-w-0 w-full text-left outline-none focus-visible:ring-2 focus-visible:ring-accent"
                           >
-                            <span className="flex items-center justify-between gap-2">
+                            <span className="flex items-center justify-between gap-inline-sm">
                               <span className="block min-w-0 truncate text-sm font-medium text-foreground">
                                 {prompt.title}
                               </span>
@@ -310,20 +285,21 @@ export function CompactBoardView({
                                         ? { duration: 0.1 }
                                         : motionTokens.spring.snappy
                                     }
-                                    className="pointer-events-none relative z-10 inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground"
+                                    className="pointer-events-none relative z-10 inline-flex shrink-0"
                                   >
-                                    <AppIcon
-                                      icon={Check}
-                                      size={12}
-                                      className="size-3"
-                                    />
-                                    已复制
+                                    <Badge
+                                      variant="success"
+                                      emphasis="solid"
+                                      leftIcon={<IconCheck size={12} />}
+                                    >
+                                      已复制
+                                    </Badge>
                                   </motion.span>
                                 ) : null}
                               </AnimatePresence>
                             </span>
 
-                            <span className="mt-1 line-clamp-2 block break-words text-xs leading-relaxed text-muted-foreground">
+                            <span className="mt-stack-xs line-clamp-2 block break-words text-xs leading-relaxed text-muted-foreground">
                               {prompt.content}
                             </span>
                           </button>
@@ -336,13 +312,13 @@ export function CompactBoardView({
             </LayoutGroup>
           )}
         </AnimatePresence>
-      </ScrollArea>
+      </div>
     </>
   );
 
   if (isPreviewMode) {
     return (
-      <div className="flex min-h-screen w-full items-center justify-center bg-card p-4 text-foreground">
+      <div className="flex min-h-screen w-full items-center justify-center bg-card p-inset-lg text-foreground">
         <div
           style={{ resize: pinned ? "none" : "both" }}
           className="flex h-[513px] w-[315px] min-h-[360px] min-w-[260px] max-h-[calc(100vh-2rem)] max-w-full flex-col overflow-hidden rounded-2xl border border-border-strong bg-background shadow-[0_8px_24px_-8px_rgb(0_0_0/0.16)]"

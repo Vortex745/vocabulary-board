@@ -7,14 +7,22 @@ import type {
   VaultStatus,
   WindowState,
 } from "@vocabulary-board/core";
-import { AppIcon, cn, motionTokens } from "@vocabulary-board/ui";
 import {
-  AppWindow,
-  Kanban,
-  Layers,
-  Lock,
-  Power,
-} from "kubai-icons-react/line";
+  Badge,
+  Button,
+  Menu,
+  MenuDivider,
+  MenuItem,
+} from "@sakaniui/react";
+import {
+  IconAppWindow,
+  IconLayoutKanban,
+  IconLock,
+  IconPower,
+  IconStack2,
+} from "@sakaniui/react/icons";
+import { cn } from "../../lib/cn";
+import { motionTokens } from "../../lib/motion-tokens";
 import { resolveEffectiveDark } from "../shared/board-helpers";
 import { getBridge } from "../../lib/bridge";
 import {
@@ -63,7 +71,7 @@ export function TrayMenuView() {
     return window.matchMedia("(prefers-color-scheme: dark)").matches;
   });
 
-  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const menuRef = useRef<HTMLDivElement>(null);
   const busyRef = useRef(false);
 
   useEffect(() => {
@@ -198,14 +206,17 @@ export function TrayMenuView() {
         return;
       }
 
+      const items = Array.from(
+        menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+      );
       const activeEl = document.activeElement;
-      const currentIdx = itemRefs.current.findIndex((el) => el === activeEl);
+      const currentIdx = items.findIndex((el) => el === activeEl);
 
       if (event.key === "ArrowDown") {
         event.preventDefault();
         const next = findNextEnabledIndex(disabledFlags, currentIdx, 1);
         if (next >= 0) {
-          itemRefs.current[next]?.focus();
+          items[next]?.focus();
         }
         return;
       }
@@ -214,7 +225,7 @@ export function TrayMenuView() {
         event.preventDefault();
         const prev = findNextEnabledIndex(disabledFlags, currentIdx, -1);
         if (prev >= 0) {
-          itemRefs.current[prev]?.focus();
+          items[prev]?.focus();
         }
         return;
       }
@@ -223,7 +234,7 @@ export function TrayMenuView() {
         event.preventDefault();
         const first = findNextEnabledIndex(disabledFlags, -1, 1);
         if (first >= 0) {
-          itemRefs.current[first]?.focus();
+          items[first]?.focus();
         }
         return;
       }
@@ -232,7 +243,7 @@ export function TrayMenuView() {
         event.preventDefault();
         const last = findNextEnabledIndex(disabledFlags, -1, -1);
         if (last >= 0) {
-          itemRefs.current[last]?.focus();
+          items[last]?.focus();
         }
       }
     },
@@ -240,157 +251,85 @@ export function TrayMenuView() {
   );
 
   const menuSurface = (
-    <motion.div
-      key={refreshSeq}
-      initial={reduced ? { opacity: 1 } : { opacity: 0.94, y: 3 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{
-        duration: motionTokens.duration.instant,
-        ease: [...motionTokens.ease.enter],
-      }}
-      onKeyDown={handleMenuKeyDown}
+    <div
+      data-surface="glass"
       className={cn(
-        "flex h-full w-full select-none flex-col bg-background p-1.5 text-foreground",
+        "h-full w-full overflow-hidden",
         !isPreviewMode && "border border-border-strong",
       )}
     >
-      <div className="mb-1 flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border px-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-            <AppIcon icon={Layers} size={11} className="size-3" />
-          </span>
-          <span className="font-display truncate text-xs font-medium tracking-tight text-foreground">
-            Vocabulary Board
-          </span>
-        </div>
-
-        {derived.headerStatusKind === "board" ? (
-          <span className="shrink-0 rounded-full border border-border bg-card px-1.5 py-0.5 text-[10px] font-medium leading-none text-foreground">
-            {derived.boardStatusTag}
-          </span>
-        ) : derived.headerStatusKind === "vault" ? (
-          <span
-            aria-label="私密空间已解锁"
-            title="私密空间已解锁"
-            className="inline-flex size-1.5 shrink-0 rounded-full bg-(--color-success)"
-          />
-        ) : null}
-      </div>
-
-      <div
-        role="menu"
-        aria-label="系统托盘菜单"
-        className="flex flex-1 flex-col gap-0.5"
-      >
-        <button
-          ref={(el) => {
-            itemRefs.current[0] = el;
+      <Menu aria-label="系统托盘菜单" minWidth={0} className="app-menu">
+        <motion.div
+          key={refreshSeq}
+          ref={menuRef}
+          initial={reduced ? { opacity: 1 } : { opacity: 0.94, y: 3 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{
+            duration: motionTokens.duration.instant,
+            ease: [...motionTokens.ease.enter],
           }}
-          type="button"
-          role="menuitem"
-          onClick={() => void runAction("show")}
-          className="group flex h-9 w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[13px] font-medium text-foreground outline-none transition-[background-color,color,transform] duration-100 hover:bg-card focus-visible:bg-card active:scale-[0.985]"
+          onKeyDown={handleMenuKeyDown}
+          className="flex h-full w-full select-none flex-col gap-stack-xs text-foreground"
         >
-          <span className="flex min-w-0 items-center gap-2">
-            <AppIcon
-              icon={AppWindow}
-              size={15}
-              className="size-3.5 text-muted-foreground transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
-            />
-            <span className="truncate">显示主窗口</span>
-          </span>
-        </button>
+          <div className="mb-stack-xs flex h-8 shrink-0 items-center justify-between gap-inline-sm border-b border-border px-inset-sm">
+            <div className="flex min-w-0 items-center gap-inline-sm">
+              <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-background">
+                <IconStack2 size={11} />
+              </span>
+              <span className="font-display truncate text-xs font-medium tracking-tight text-foreground">
+                Vocabulary Board
+              </span>
+            </div>
 
-        <button
-          ref={(el) => {
-            itemRefs.current[1] = el;
-          }}
-          type="button"
-          role="menuitem"
-          onClick={() => void runAction("toggle-board")}
-          className="group flex h-9 w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[13px] font-medium text-foreground outline-none transition-[background-color,color,transform] duration-100 hover:bg-card focus-visible:bg-card active:scale-[0.985]"
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            <AppIcon
-              icon={Kanban}
-              size={15}
-              className={cn(
-                "size-3.5 transition-colors",
-                windowState.boardMode
-                  ? "text-foreground"
-                  : "text-muted-foreground group-hover:text-foreground group-focus-visible:text-foreground",
-              )}
-            />
-            <span className="truncate">{derived.boardLabel}</span>
-          </span>
-          {windowState.boardMode ? (
-            <span
-              aria-hidden="true"
-              className="size-1.5 shrink-0 rounded-full bg-foreground"
-            />
-          ) : null}
-        </button>
-
-        <button
-          ref={(el) => {
-            itemRefs.current[2] = el;
-          }}
-          type="button"
-          role="menuitem"
-          disabled={derived.vaultDisabled}
-          aria-disabled={derived.vaultDisabled}
-          onClick={() => void runAction("lock-vault")}
-          className={cn(
-            "group flex h-9 w-full items-center justify-between gap-2 rounded-[6px] px-2 text-left text-[13px] font-medium outline-none transition-[background-color,color,transform] duration-100",
-            derived.vaultDisabled
-              ? "cursor-default text-muted-foreground opacity-50"
-              : "text-foreground hover:bg-card focus-visible:bg-card active:scale-[0.985]",
-          )}
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            <AppIcon
-              icon={Lock}
-              size={15}
-              className={cn(
-                "size-3.5 transition-colors",
-                derived.vaultDisabled
-                  ? "text-muted-foreground"
-                  : "text-muted-foreground group-hover:text-foreground group-focus-visible:text-foreground",
-              )}
-            />
-            <span className="truncate">锁定私密空间</span>
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-normal text-muted-foreground">
-            {!derived.vaultDisabled ? (
+            {derived.headerStatusKind === "board" ? (
+              <Badge variant="neutral">{derived.boardStatusTag}</Badge>
+            ) : derived.headerStatusKind === "vault" ? (
               <span
-                aria-hidden="true"
-                className="size-1.5 rounded-full bg-(--color-success)"
+                aria-label="私密空间已解锁"
+                title="私密空间已解锁"
+                className="inline-flex size-1.5 shrink-0 rounded-full bg-success"
               />
             ) : null}
-            <span>{derived.vaultStatusTag}</span>
-          </span>
-        </button>
+          </div>
 
-        <div role="separator" className="my-1 h-px shrink-0 bg-border" />
+          <div className="flex min-h-0 flex-1 flex-col gap-stack-xs">
+            <MenuItem
+              icon={<IconAppWindow size={15} />}
+              onSelect={() => void runAction("show")}
+            >
+              显示主窗口
+            </MenuItem>
 
-        <button
-          ref={(el) => {
-            itemRefs.current[3] = el;
-          }}
-          type="button"
-          role="menuitem"
-          onClick={() => void runAction("quit")}
-          className="group flex h-9 w-full items-center gap-2 rounded-[6px] px-2 text-left text-[13px] font-medium text-foreground outline-none transition-[background-color,color,transform] duration-100 hover:bg-danger/10 hover:text-danger focus-visible:bg-danger/10 focus-visible:text-danger active:scale-[0.985]"
-        >
-          <AppIcon
-            icon={Power}
-            size={15}
-            className="size-3.5 text-muted-foreground transition-colors group-hover:text-danger group-focus-visible:text-danger"
-          />
-          <span className="truncate">彻底退出</span>
-        </button>
-      </div>
-    </motion.div>
+            <MenuItem
+              icon={<IconLayoutKanban size={15} />}
+              state={windowState.boardMode ? "checked" : "default"}
+              onSelect={() => void runAction("toggle-board")}
+            >
+              {derived.boardLabel}
+            </MenuItem>
+
+            <MenuItem
+              icon={<IconLock size={15} />}
+              state={derived.vaultDisabled ? "disabled" : "default"}
+              shortcut={derived.vaultStatusTag}
+              onSelect={() => void runAction("lock-vault")}
+            >
+              锁定私密空间
+            </MenuItem>
+
+            <MenuDivider />
+
+            <MenuItem
+              icon={<IconPower size={15} />}
+              state="destructive"
+              onSelect={() => void runAction("quit")}
+            >
+              彻底退出
+            </MenuItem>
+          </div>
+        </motion.div>
+      </Menu>
+    </div>
   );
 
   if (isPreviewMode) {
@@ -414,38 +353,30 @@ export function TrayMenuView() {
     };
 
     return (
-      <div className="flex min-h-screen w-full flex-col items-center justify-center gap-4 bg-card p-6 text-foreground">
-        <div className="h-[208px] w-[232px] overflow-hidden rounded-[var(--radius-menu)] border border-border-strong bg-background shadow-[var(--shadow-floating)]">
+      <div className="flex min-h-screen w-full flex-col items-center justify-center gap-stack-lg bg-card p-inset-xl text-foreground">
+        <div className="h-[208px] w-[232px] overflow-hidden rounded-xl border border-border-strong bg-background shadow-lg">
           {menuSurface}
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
-          <button
-            type="button"
-            onClick={cyclePreviewTheme}
-            className="rounded-full border border-border bg-background px-3 py-1 font-medium text-foreground transition-colors hover:border-border-strong"
-          >
+        <div className="flex flex-wrap items-center justify-center gap-inline-sm text-xs">
+          <Button variant="outline" size="sm" onClick={cyclePreviewTheme}>
             主题：{settings.theme}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() =>
               setWindowState((prev) => ({
                 boardMode: !prev.boardMode,
                 pinned: false,
               }))
             }
-            className="rounded-full border border-border bg-background px-3 py-1 font-medium text-foreground transition-colors hover:border-border-strong"
           >
             模式：{windowState.boardMode ? "看板" : "工作台"}
-          </button>
-          <button
-            type="button"
-            onClick={cyclePreviewVault}
-            className="rounded-full border border-border bg-background px-3 py-1 font-medium text-foreground transition-colors hover:border-border-strong"
-          >
+          </Button>
+          <Button variant="outline" size="sm" onClick={cyclePreviewVault}>
             私密：{derived.vaultStatusTag}
-          </button>
+          </Button>
         </div>
 
         {previewNotice ? (

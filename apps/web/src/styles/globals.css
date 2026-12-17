@@ -1,134 +1,80 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
-@source "../../../../packages/ui/src";
 
 :root {
-  color-scheme: light;
   --font-head: "Plus Jakarta Sans Variable", "PingFang SC", "Microsoft YaHei UI", ui-sans-serif, system-ui, sans-serif;
   --font-ui: "Inter Variable", "PingFang SC", "Microsoft YaHei UI", ui-sans-serif, system-ui, sans-serif;
   --font-code: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --background: oklch(99% 0 0);
-  --foreground: oklch(15% 0 0);
-  --card: oklch(97% 0 0);
-  --muted-foreground: oklch(50% 0 0);
-  --border: oklch(15% 0 0 / 0.06);
-  --border-strong: oklch(15% 0 0 / 0.12);
-  --accent-fg: oklch(15% 0 0);
-  --neon: oklch(80% 0.22 145);
-  --danger: oklch(62% 0.22 25);
-  --success: oklch(52% 0.16 155);
-  --warning: oklch(60% 0.16 75);
-  --glass-bg: oklch(99% 0 0 / 0.55);
-  --glass-border: oklch(15% 0 0 / 0.08);
-  --glass-strong-bg: rgb(255 255 255 / 0.7);
-  --glass-thin-bg: rgb(255 255 255 / 0.45);
-  --card-foreground: var(--foreground);
-  --popover: var(--background);
-  --popover-foreground: var(--foreground);
-  --primary: #171717;
-  --primary-foreground: #fafafa;
-  --secondary: var(--card);
-  --secondary-foreground: var(--foreground);
-  --muted: var(--card);
-  --accent: oklch(72% 0.18 195);
-  --accent-foreground: var(--accent-fg);
-  --destructive: var(--danger);
-  --destructive-foreground: #fafafa;
-  --input: var(--border);
-  --ring: var(--border-strong);
-}
 
-.dark {
-  color-scheme: dark;
-  --background: #151515;
-  --foreground: oklch(96% 0 0);
-  --card: #1c1c1c;
-  --muted-foreground: oklch(62% 0 0);
-  --border: rgb(255 255 255 / 0.05);
-  --border-strong: rgb(255 255 255 / 0.1);
-  --accent: oklch(80% 0.18 195);
-  --accent-fg: #151515;
-  --primary: #f5f5f5;
-  --primary-foreground: #151515;
-  --danger: oklch(68% 0.2 25);
-  --success: oklch(72% 0.17 155);
-  --warning: oklch(78% 0.16 75);
-  --glass-bg: rgb(28 28 28 / 0.55);
-  --glass-border: rgb(255 255 255 / 0.08);
-  --glass-strong-bg: rgb(28 28 28 / 0.6);
-  --glass-thin-bg: rgb(21 21 21 / 0.45);
-}
+  /* Keep the bundled offline fonts instead of SakaniUI's Geist default. */
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
 
-:root {
-  --surface: var(--background);
-  --surface-raised: var(--card);
-  --surface-muted: var(--card);
-  --text-secondary: var(--muted-foreground);
-  --text-muted: var(--muted-foreground);
-  --border-subtle: var(--border);
-  --info: var(--foreground);
+  /* Semantic bridge: existing Tailwind color names now resolve to SakaniUI tokens. */
+  --background: var(--color-bg-canvas);
+  --foreground: var(--color-fg-default);
+  --card: var(--color-bg-surface);
+  --card-foreground: var(--color-fg-default);
+  --muted: var(--color-bg-subtle);
+  --muted-foreground: var(--color-fg-muted);
+  --border: var(--color-border-subtle);
+  --border-strong: var(--color-border-default);
+  --primary: var(--color-accent-default);
+  --primary-foreground: var(--color-fg-on-accent);
+  --secondary: var(--color-bg-subtle);
+  --secondary-foreground: var(--color-fg-default);
+  --accent: var(--color-brand-default);
+  --accent-foreground: var(--color-fg-on-accent);
+  --destructive: var(--color-danger-solid);
+  --destructive-foreground: var(--color-fg-on-accent);
+  --danger: var(--color-danger-solid);
+  --success: var(--color-success-solid);
+  --warning: var(--color-warning-solid);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
 
-  --control-on: var(--primary);
-  --control-glyph: var(--primary-foreground);
-  --control-track: oklch(86% 0 0);
-  --control-track-hover: oklch(82% 0 0);
-  --control-thumb: var(--background);
-  --control-thumb-on: var(--primary-foreground);
-  --control-thumb-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
-  --control-height-sm: 2rem;
-  --control-height-md: 2.5rem;
-
-  --radius-control: 9999px;
-  --radius-pill: 9999px;
-  --radius-panel: 1rem;
-  --radius-surface: 1rem;
-  --radius-menu: 0.625rem;
-
-  --shadow-floating: 0 8px 24px -8px rgb(0 0 0 / 0.16);
-  --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.06);
-  --shadow-resting: none;
-
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.25rem;
-  --space-6: 1.5rem;
-  --space-8: 2rem;
-
-  --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-lg: 1.125rem;
-  --leading-body: 1.5;
-  --tracking-body: 0;
-  --font-body: var(--font-ui);
-
-  --focus-outline: color-mix(in oklab, var(--foreground) 22%, transparent);
-  --focus-outline-width: 2px;
-  --focus-outline-offset: 2px;
-
-  --duration-instant: 100ms;
-  --duration-fast: 150ms;
-  --duration-exit: 140ms;
-  --duration-standard: 200ms;
-  --duration-spring: 260ms;
-  --duration-considered: 320ms;
+  /* Primary action buttons use Sakani's blue scale instead of the default ink accent. */
+  --color-accent-default: var(--color-info-600);
+  --color-accent-hover: var(--color-info-700);
+  --color-accent-active: var(--color-info-800);
+  --color-accent-subtle: var(--color-info-50);
 
   --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-exit: cubic-bezier(0.32, 0, 0.67, 0);
-  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Semantic spacing tokens on a 4px grid.
+     inset-*: padding inside containers and controls
+     inline-*: gap between siblings in a row
+     stack-*: gap between siblings in a column
+     section / gutter: top-level section separation and grid gutters */
+  --app-space-inset-xs: 4px;
+  --app-space-inset-sm: 8px;
+  --app-space-inset-md: 12px;
+  --app-space-inset-lg: 16px;
+  --app-space-inset-xl: 24px;
+  --app-space-inset-2xl: 32px;
+  --app-space-inset-3xl: 48px;
+  --app-space-inline-xs: 4px;
+  --app-space-inline-sm: 8px;
+  --app-space-inline-md: 12px;
+  --app-space-inline-lg: 16px;
+  --app-space-stack-xs: 4px;
+  --app-space-stack-sm: 8px;
+  --app-space-stack-md: 12px;
+  --app-space-stack-lg: 16px;
+  --app-space-stack-xl: 24px;
+  --app-space-section: 24px;
+  --app-space-gutter: 16px;
 }
 
 .dark {
-  --focus-outline: color-mix(in oklab, var(--foreground) 28%, transparent);
-  --control-track: rgb(255 255 255 / 0.16);
-  --control-track-hover: rgb(255 255 255 / 0.22);
-  --control-thumb: #f5f5f5;
-  --control-thumb-on: #151515;
-  --control-thumb-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-floating: 0 8px 24px -8px rgb(0 0 0 / 0.55);
-  --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4);
+  --color-accent-default: var(--color-info-500);
+  --color-accent-hover: var(--color-info-400);
+  --color-accent-active: var(--color-info-300);
+  --color-accent-subtle: var(--color-info-950);
 }
 
 @theme inline {
@@ -149,50 +95,30 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-danger: var(--danger);
   --color-success: var(--success);
   --color-warning: var(--warning);
-  --color-neon: var(--neon);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-glass-bg: var(--glass-bg);
-  --color-glass-border: var(--glass-border);
-  --color-glass-strong-bg: var(--glass-strong-bg);
-  --color-glass-thin-bg: var(--glass-thin-bg);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --animate-marquee: marquee 30s linear infinite;
-  --animate-marquee-vertical: marquee-vertical 30s linear infinite;
-  --animate-shimmer: shimmer 2.5s linear infinite;
-  @keyframes marquee {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(calc(-100% - var(--gap, 1rem)));
-    }
-  }
-  @keyframes marquee-vertical {
-    from {
-      transform: translateY(0);
-    }
-    to {
-      transform: translateY(calc(-100% - var(--gap, 1rem)));
-    }
-  }
-  @keyframes shimmer {
-    from {
-      background-position: 200% 0;
-    }
-    to {
-      background-position: -200% 0;
-    }
-  }
+
+  --spacing-inset-xs: var(--app-space-inset-xs);
+  --spacing-inset-sm: var(--app-space-inset-sm);
+  --spacing-inset-md: var(--app-space-inset-md);
+  --spacing-inset-lg: var(--app-space-inset-lg);
+  --spacing-inset-xl: var(--app-space-inset-xl);
+  --spacing-inset-2xl: var(--app-space-inset-2xl);
+  --spacing-inset-3xl: var(--app-space-inset-3xl);
+  --spacing-inline-xs: var(--app-space-inline-xs);
+  --spacing-inline-sm: var(--app-space-inline-sm);
+  --spacing-inline-md: var(--app-space-inline-md);
+  --spacing-inline-lg: var(--app-space-inline-lg);
+  --spacing-stack-xs: var(--app-space-stack-xs);
+  --spacing-stack-sm: var(--app-space-stack-sm);
+  --spacing-stack-md: var(--app-space-stack-md);
+  --spacing-stack-lg: var(--app-space-stack-lg);
+  --spacing-stack-xl: var(--app-space-stack-xl);
+  --spacing-section: var(--app-space-section);
+  --spacing-gutter: var(--app-space-gutter);
 }
 
 @utility scrollbar-hide {
@@ -202,16 +128,8 @@
   scrollbar-width: none;
 }
 
-@utility mask-radial-fade {
-  mask-image: radial-gradient(ellipse at center, black 40%, transparent 75%);
-}
-
-@utility mask-b-fade {
-  mask-image: linear-gradient(to bottom, black 60%, transparent);
-}
-
 @utility press {
-  transition: transform 120ms var(--ease-out);
+  transition: transform 120ms var(--ease-enter);
   &:active {
     transform: scale(0.97);
   }
@@ -247,34 +165,6 @@
   a {
     -webkit-tap-highlight-color: transparent;
   }
-
-  :focus:not(:focus-visible),
-  :is(
-    input:not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"]),
-    textarea,
-    [contenteditable]:not([contenteditable="false"]),
-    [role="menuitem"],
-    [role="menuitemcheckbox"],
-    [role="menuitemradio"],
-    [role="option"],
-    [tabindex="-1"]
-  ):focus {
-    outline: none;
-  }
-
-  :focus-visible:not(
-    input:not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"]),
-    textarea,
-    [contenteditable]:not([contenteditable="false"]),
-    [role="menuitem"],
-    [role="menuitemcheckbox"],
-    [role="menuitemradio"],
-    [role="option"],
-    [tabindex="-1"]
-  ) {
-    outline: var(--focus-outline-width) solid var(--focus-outline);
-    outline-offset: var(--focus-outline-offset);
-  }
 }
 
 ::view-transition-old(root),
@@ -292,9 +182,9 @@
 
 html,
 body {
-  font-family: var(--font-ui);
-  background-color: var(--background);
-  color: var(--foreground);
+  font-family: var(--font-sans);
+  background-color: var(--color-bg-canvas);
+  color: var(--color-fg-default);
 }
 
 html {
@@ -305,4 +195,373 @@ html {
   html {
     scroll-padding-top: 4.5rem;
   }
+}
+
+/* ---- Glass surfaces (only modals, sidebars, tray and mobile drawer) ---- */
+
+@keyframes app-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes app-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes app-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.app-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--app-space-inset-lg);
+  background: color-mix(in srgb, var(--color-neutral-950) 42%, transparent);
+  animation: app-fade-in 160ms var(--ease-enter);
+}
+
+.app-modal {
+  width: min(100%, var(--app-modal-width, 480px));
+  max-height: calc(100dvh - var(--app-space-inset-2xl));
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: var(--app-space-inset-xl);
+  border: var(--border-width-100, 1px) solid var(--surface-border);
+  border-radius: var(--radius-xl);
+  background: var(--surface-bg-overlay);
+  box-shadow: var(--surface-highlight), var(--shadow-lg);
+  -webkit-backdrop-filter: var(--surface-blur-overlay);
+  backdrop-filter: var(--surface-blur-overlay);
+  font-family: var(--font-sans);
+  animation: app-modal-in 180ms var(--ease-enter);
+}
+
+.app-modal::-webkit-scrollbar {
+  display: none;
+}
+
+.app-modal:focus-visible,
+.app-drawer-panel:focus-visible {
+  outline: none;
+}
+
+.app-modal-close {
+  margin: calc(var(--app-space-inset-xs) * -1) calc(var(--app-space-inset-xs) * -1) 0 0;
+}
+
+.app-drawer-backdrop {
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+}
+
+.app-drawer-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(290px, 85vw);
+  height: 100dvh;
+  overflow: hidden;
+  border-right: var(--border-width-100, 1px) solid var(--surface-border);
+  background: var(--surface-bg-overlay);
+  box-shadow: var(--surface-highlight), var(--shadow-xl);
+  -webkit-backdrop-filter: var(--surface-blur-overlay);
+  backdrop-filter: var(--surface-blur-overlay);
+  animation: app-drawer-in 200ms var(--ease-enter);
+}
+
+/* Sakani Modal card with glass tokens applied (portals render under <html>). */
+.app-glass-modal {
+  --surface-bg: var(--glass-bg);
+  --surface-bg-overlay: var(--glass-bg-overlay);
+  --surface-border: var(--glass-border);
+  --surface-border-strong: var(--glass-border-strong);
+  --surface-highlight: var(--glass-highlight);
+  --surface-blur: var(--glass-blur);
+  --surface-blur-overlay: var(--glass-blur-overlay);
+  --color-fg-muted: var(--glass-fg-muted);
+}
+
+.app-glass-modal #modal-title {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.4;
+}
+
+.app-toaster > li,
+.app-toaster [role="status"] {
+  --color-fg-muted: var(--glass-fg-muted);
+  background: var(--glass-bg-overlay);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--shadow-lg);
+  -webkit-backdrop-filter: var(--glass-blur-overlay);
+  backdrop-filter: var(--glass-blur-overlay);
+}
+
+.app-toaster > li:focus-visible,
+.app-toaster [role="status"]:focus-visible {
+  box-shadow:
+    var(--glass-highlight),
+    var(--shadow-lg),
+    0 0 0 2px var(--color-bg-surface),
+    0 0 0 4px var(--color-border-focus);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .app-toaster > li,
+  .app-toaster [role="status"] {
+    background: var(--color-bg-surface);
+    border-color: var(--color-border-subtle);
+    box-shadow: var(--shadow-md);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .app-glass-modal {
+    --surface-bg: var(--color-bg-surface);
+    --surface-bg-overlay: var(--color-bg-surface);
+    --surface-border: var(--color-border-subtle);
+    --surface-border-strong: var(--color-border-default);
+    --surface-highlight: 0 0 #0000;
+    --surface-blur: none;
+    --surface-blur-overlay: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-modal-backdrop,
+  .app-modal,
+  .app-drawer-panel {
+    animation: none;
+  }
+}
+
+/* ---- App shell tweaks ---- */
+
+.app-sidebar {
+  width: 100%;
+  padding: var(--app-space-inset-md) var(--app-space-inset-md) var(--app-space-inset-sm);
+}
+
+.app-topbar {
+  height: 52px;
+  padding-left: var(--app-space-inset-md);
+  padding-right: var(--app-space-inset-md);
+  gap: var(--app-space-inline-sm);
+  background: var(--surface-bg);
+  border-bottom: var(--border-width-100, 1px) solid var(--color-border-subtle);
+}
+
+.app-topbar > div:nth-child(2) {
+  flex: 0 0 0;
+}
+
+.app-topbar > div:last-child {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: stretch;
+}
+
+.app-vault-badge {
+  height: 28px;
+  padding-left: var(--app-space-inset-md);
+  padding-right: var(--app-space-inset-md);
+  font-size: 11px;
+}
+
+.app-prompt-card > div:last-child {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  color: var(--color-fg-default);
+  font-size: inherit;
+  font-weight: normal;
+  line-height: normal;
+}
+
+.app-board-card {
+  padding: var(--app-space-inset-md);
+  border-radius: var(--radius-lg);
+  gap: 0;
+}
+
+.app-board-card > div:last-child {
+  color: var(--color-fg-default);
+  font-size: inherit;
+  font-weight: normal;
+  line-height: normal;
+}
+
+.app-board-empty {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.app-icon-danger:hover {
+  color: var(--color-danger-fg);
+  background: var(--color-danger-bg);
+}
+
+.app-btn-danger-outline {
+  color: var(--color-danger-fg);
+  border-color: var(--color-danger-border);
+}
+
+.app-btn-danger-outline:hover:not(:disabled) {
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+}
+
+.app-grow {
+  flex: 1 1 0%;
+}
+
+.app-mobile-only {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .app-mobile-only {
+    display: inline-flex;
+  }
+}
+
+.app-field-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-fg-default);
+}
+
+.app-field-row {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-inline-sm);
+}
+
+.app-field-pill {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  transition: border-color 150ms var(--ease-enter);
+}
+
+.app-field-pill:focus-within {
+  border-color: var(--color-brand-default);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-default) 20%, transparent);
+}
+
+.app-field-pill > div {
+  width: 100%;
+}
+
+.app-field-pill > div > div {
+  padding: 0 var(--app-space-inset-md);
+  min-height: 40px;
+}
+
+.app-field-pill input {
+  height: 38px;
+}
+
+.app-search-field {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-inline-xs);
+  height: 38px;
+  min-width: 0;
+  width: 100%;
+  padding-right: var(--app-space-inset-xs);
+  border: 1px solid var(--color-border-default);
+  border-radius: 9999px;
+  background: var(--color-bg-surface);
+  transition: border-color 150ms var(--ease-enter), box-shadow 150ms var(--ease-enter);
+}
+
+.app-search-field:focus-within {
+  border-color: var(--color-border-strong);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-default) 18%, transparent);
+}
+
+.app-search-field > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-search-field > div > div {
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.app-search-field input {
+  height: 36px;
+}
+
+.app-mono-field input,
+.app-textarea-mono textarea {
+  font-family: var(--font-mono);
+}
+
+.app-textarea-mono textarea {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.app-textarea-error textarea {
+  border-color: var(--color-danger-border);
+}
+
+.app-mono-label {
+  font-family: var(--font-mono);
+}
+
+.app-btn-danger-text {
+  color: var(--color-danger-fg);
+}
+
+.app-btn-danger-text:hover:not(:disabled) {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-fg);
+}
+
+.app-menu {
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  padding: var(--app-space-inset-xs);
+}
+
+/* Sakani Calendar has no locale prop; hide its English header/weekday chrome while keeping layout space for the localized overlay. */
+.app-todo-calendar > div:first-child > span,
+.app-todo-calendar > div:first-child > button,
+.app-todo-calendar > div:nth-child(2) > span {
+  visibility: hidden;
 }

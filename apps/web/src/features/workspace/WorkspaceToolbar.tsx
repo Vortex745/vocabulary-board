@@ -6,21 +6,17 @@ import {
   useReducedMotion,
 } from "motion/react";
 import type { PromptSortBy, SpaceKind } from "@vocabulary-board/core";
+import { Button, SegmentedControl } from "@sakaniui/react";
 import {
-  AppIcon,
-  Button,
-  cn,
-  motionTokens,
-  SegmentedControl,
-} from "@vocabulary-board/ui";
-import {
-  Fingerprint,
-  Lock,
-  Plus,
-  ShieldCheck,
-  Trash,
-  X,
-} from "kubai-icons-react/line";
+  IconFingerprint,
+  IconLock,
+  IconPlus,
+  IconShieldCheck,
+  IconTrash,
+  IconX,
+} from "@sakaniui/react/icons";
+import { cn } from "../../lib/cn";
+import { motionTokens } from "../../lib/motion-tokens";
 import type { TagCountItem } from "../shared/board-helpers";
 
 interface WorkspaceToolbarProps {
@@ -68,7 +64,7 @@ export function WorkspaceToolbar({
     : motionTokens.spring.morph;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-stack-lg">
       <AnimatePresence initial={false}>
         {activeSpace === "vault" ? (
           <motion.div
@@ -94,35 +90,31 @@ export function WorkspaceToolbar({
           >
             <section
               aria-label="私密空间操作"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-3.5 py-2"
+              className="flex flex-wrap items-center justify-between gap-inline-sm rounded-xl border border-border bg-card px-inset-lg py-inset-sm"
             >
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
-                <AppIcon
-                  icon={ShieldCheck}
-                  size={14}
-                  className="size-3.5 text-(--color-success)"
-                />
+              <span className="inline-flex items-center gap-inline-sm text-xs font-medium text-foreground">
+                <IconShieldCheck size={14} className="text-success" />
                 私密空间
               </span>
 
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-inline-sm">
                 <Button variant="ghost" size="sm" onClick={onSwitchToPublic}>
                   返回
                 </Button>
                 <Button
                   variant="secondary"
                   size="sm"
+                  leftIcon={<IconFingerprint size={14} />}
                   onClick={onOpenChangePassword}
                 >
-                  <AppIcon icon={Fingerprint} size={14} className="size-3.5" />
                   改密
                 </Button>
                 <Button
                   variant="primary"
                   size="sm"
+                  leftIcon={<IconLock size={14} />}
                   onClick={() => void onLockVault()}
                 >
-                  <AppIcon icon={Lock} size={14} className="size-3.5" />
                   锁定
                 </Button>
               </div>
@@ -131,8 +123,8 @@ export function WorkspaceToolbar({
         ) : null}
       </AnimatePresence>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col gap-stack-md sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-inline-sm">
           <h2 className="font-display relative inline-grid overflow-hidden text-xl font-medium tracking-tight text-foreground">
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.span
@@ -162,7 +154,7 @@ export function WorkspaceToolbar({
             </AnimatePresence>
           </h2>
 
-          <span className="relative inline-grid h-6 min-w-6 place-items-center overflow-hidden rounded-full bg-card px-2 text-xs font-medium tabular-nums text-muted-foreground">
+          <span className="relative inline-grid h-6 min-w-6 place-items-center overflow-hidden rounded-full bg-card px-inset-sm text-xs font-medium tabular-nums text-muted-foreground">
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.span
                 key={promptCount}
@@ -202,8 +194,12 @@ export function WorkspaceToolbar({
                 }
                 className="inline-flex"
               >
-                <Button variant="ghost" size="sm" onClick={onClearFilters}>
-                  <AppIcon icon={X} size={14} className="size-3.5" />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  leftIcon={<IconX size={14} />}
+                  onClick={onClearFilters}
+                >
                   重置
                 </Button>
               </motion.span>
@@ -211,19 +207,20 @@ export function WorkspaceToolbar({
           </AnimatePresence>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
-          <SegmentedControl
-            label="排序"
-            value={sortBy}
-            onValueChange={(nextValue) =>
-              onSortChange(nextValue as PromptSortBy)
-            }
-            options={[
-              { value: "updatedAt", label: "最近" },
-              { value: "copyCount", label: "常用" },
-              { value: "createdAt", label: "创建" },
-            ]}
-          />
+        <div className="flex flex-wrap items-center justify-between gap-inline-sm sm:justify-end">
+          <div role="group" aria-label="排序">
+            <SegmentedControl
+              value={sortBy}
+              onChange={(nextValue) =>
+                onSortChange(nextValue as PromptSortBy)
+              }
+              options={[
+                { value: "updatedAt", label: "最近" },
+                { value: "copyCount", label: "常用" },
+                { value: "createdAt", label: "创建" },
+              ]}
+            />
+          </div>
 
           {isTrashView ? (
             <Button
@@ -231,14 +228,18 @@ export function WorkspaceToolbar({
               size="sm"
               disabled={promptCount === 0}
               onClick={onRequestEmptyTrash}
-              className="border-destructive/30 text-destructive hover:bg-destructive/10"
+              leftIcon={<IconTrash size={14} />}
+              className="app-btn-danger-outline"
             >
-              <AppIcon icon={Trash} size={14} className="size-3.5" />
               清空
             </Button>
           ) : (
-            <Button variant="primary" size="sm" onClick={onCreatePrompt}>
-              <AppIcon icon={Plus} size={14} className="size-3.5" />
+            <Button
+              variant="primary"
+              size="sm"
+              leftIcon={<IconPlus size={14} />}
+              onClick={onCreatePrompt}
+            >
               新建
             </Button>
           )}
@@ -272,14 +273,14 @@ export function WorkspaceToolbar({
               <div
                 role="group"
                 aria-label="标签筛选"
-                className="flex flex-wrap items-center gap-1.5 py-0.5"
+                className="flex flex-wrap items-center gap-inline-sm py-inset-xs"
               >
                 <button
                   type="button"
                   aria-pressed={activeTag === ""}
                   onClick={() => onSelectTag("")}
                   className={cn(
-                    "press relative isolate inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20",
+                    "press relative isolate inline-flex h-8 items-center rounded-full border px-inset-md text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent",
                     activeTag === ""
                       ? "border-transparent text-primary-foreground"
                       : "border-border bg-background text-muted-foreground hover:bg-card hover:text-foreground",
@@ -304,7 +305,7 @@ export function WorkspaceToolbar({
                       aria-pressed={active}
                       onClick={() => onSelectTag(active ? "" : item.tag)}
                       className={cn(
-                        "press relative isolate inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20",
+                        "press relative isolate inline-flex h-8 items-center gap-inline-sm rounded-full border px-inset-md text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent",
                         active
                           ? "border-transparent text-primary-foreground"
                           : "border-border bg-background text-muted-foreground hover:bg-card hover:text-foreground",

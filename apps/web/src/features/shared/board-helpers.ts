@@ -5,16 +5,19 @@ import type {
   PromptSortBy,
   SpaceKind,
   ThemeMode,
+  TodoItem,
 } from "@vocabulary-board/core";
-import type { LocaleMessages } from "@vocabulary-board/ui";
+import { countPendingTodos } from "../../lib/todo-helpers";
 
 export type NavSelection =
+  | { kind: "todo" }
   | { kind: "all" }
   | { kind: "trash" }
   | { kind: "uncategorized" }
   | { kind: "category"; categoryId: string };
 
 export interface SidebarCounts {
+  todoCount: number;
   allCount: number;
   trashCount: number;
   uncategorizedCount: number;
@@ -32,33 +35,6 @@ export const PRESET_HOTKEYS = [
   "Ctrl+Alt+P",
 ] as const;
 
-export const LOCALE_MESSAGES: LocaleMessages = {
-  drawer: {
-    close: "关闭面板",
-  },
-  centerMorphModal: {
-    close: "关闭弹窗",
-    dismiss: "关闭弹窗",
-  },
-  statefulButton: {
-    loading: "处理中",
-    success: "已完成",
-    error: "请重试",
-  },
-  tabs: {
-    scrollLeft: "向左滚动标签",
-    scrollRight: "向右滚动标签",
-  },
-  alert: {
-    dismiss: "关闭提示",
-  },
-  animatedToastStack: {
-    dismiss: "关闭通知",
-    region: "通知消息",
-    more: "还有 {count} 条通知",
-  },
-};
-
 const MODIFIER_KEYS = new Set([
   "ctrl",
   "cmdorctrl",
@@ -74,6 +50,7 @@ const MODIFIER_KEYS = new Set([
 export function deriveSidebarCounts(
   activePrompts: readonly PromptItem[],
   trashCount: number,
+  todos: readonly TodoItem[] = [],
 ): SidebarCounts {
   let uncategorizedCount = 0;
   const categoryCounts: Record<string, number> = {};
@@ -92,6 +69,7 @@ export function deriveSidebarCounts(
   const activeCount = activePrompts.filter((item) => item.deletedAt === null).length;
 
   return {
+    todoCount: countPendingTodos(todos),
     allCount: activeCount,
     trashCount,
     uncategorizedCount,
@@ -174,10 +152,8 @@ export function validateHotkeyInput(rawHotkey: string): string | null {
   return null;
 }
 
-export function getNextThemeMode(current: ThemeMode): ThemeMode {
-  if (current === "light") return "dark";
-  if (current === "dark") return "system";
-  return "light";
+export function getToggledThemeMode(isDark: boolean): ThemeMode {
+  return isDark ? "light" : "dark";
 }
 
 export function resolveEffectiveDark(
@@ -244,6 +220,8 @@ export function resolveNavTitle(
   categories: readonly CategoryItem[],
 ): string {
   switch (nav.kind) {
+    case "todo":
+      return "待办";
     case "all":
       return "全部";
     case "trash":
@@ -258,7 +236,7 @@ export function resolveNavTitle(
 }
 
 export function resolveBoardModeNav(nav: NavSelection): NavSelection {
-  return nav.kind === "trash" ? { kind: "all" } : nav;
+  return nav.kind === "trash" || nav.kind === "todo" ? { kind: "all" } : nav;
 }
 
 export function formatErrorMessage(err: unknown): string {

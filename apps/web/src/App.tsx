@@ -16,23 +16,21 @@ import type {
   PromptSortBy,
   SpaceKind,
   TagItem,
+  TodoItem,
+  TodoScope,
   UpdatePromptInput,
   VaultStatus,
   WindowState,
 } from "@vocabulary-board/core";
+import { Button, Skeleton, Toaster, toast } from "@sakaniui/react";
 import {
-  AppIcon,
-  Button,
-  Drawer,
-  LocaleProvider,
-  motionTokens,
-  ScrollArea,
-  ToastStack,
-  ToastStackProvider,
-  TooltipProvider,
-  useToastStack,
-} from "@vocabulary-board/ui";
-import { FileText, Plus, Search, Trash } from "kubai-icons-react/line";
+  IconFileText,
+  IconPlus,
+  IconSearch,
+  IconTrash,
+} from "@sakaniui/react/icons";
+import { SidebarDrawer } from "./components/SidebarDrawer";
+import { motionTokens } from "./lib/motion-tokens";
 import { CompactBoardView } from "./features/board/CompactBoardView";
 import { SidebarNav } from "./features/categories/SidebarNav";
 import { TrayMenuView } from "./features/tray/TrayMenuView";
@@ -49,9 +47,8 @@ import {
   deriveSidebarCounts,
   deriveSpaceTagCounts,
   formatErrorMessage,
-  getNextThemeMode,
+  getToggledThemeMode,
   isVaultLockedError,
-  LOCALE_MESSAGES,
   resolveBoardModeNav,
   resolveEffectiveDark,
   resolveNavTitle,
@@ -63,9 +60,17 @@ import {
   SetupVaultModal,
   UnlockVaultModal,
 } from "./features/vault/VaultModals";
+import { TodoEditModal } from "./features/todos/TodoEditModal";
+import { TodoView } from "./features/todos/TodoView";
 import { TopBar } from "./features/workspace/TopBar";
 import { WorkspaceToolbar } from "./features/workspace/WorkspaceToolbar";
 import { getBridge } from "./lib/bridge";
+import {
+  isOptimisticTodoId,
+  nextPendingTopSortOrder,
+  OPTIMISTIC_TODO_PREFIX,
+  sortTodos,
+} from "./lib/todo-helpers";
 
 type DeleteTarget =
   | { kind: "category"; category: CategoryItem }
@@ -122,7 +127,6 @@ function AppWorkspace() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const themeAppliedRef = useRef(false);
 
-  const { toast } = useToastStack();
   const showToast = useCallback(
     (input: {
       status: "success" | "info" | "error";
@@ -130,16 +134,24 @@ function AppWorkspace() {
       description?: string;
       action?: { label: string; onClick: () => void };
     }) => {
-      toast({
-        type: input.status,
-        title: input.title,
+      const options = {
         description: input.description,
         action: input.action
-          ? { label: input.action.label, onClick: () => input.action?.onClick() }
+          ? {
+              label: input.action.label,
+              onClick: () => input.action?.onClick(),
+            }
           : undefined,
-      });
+      };
+      if (input.status === "success") {
+        toast.success(input.title, options);
+      } else if (input.status === "error") {
+        toast.error(input.title, options);
+      } else {
+        toast.info(input.title, options);
+      }
     },
-    [toast],
+    [],
   );
 
   const [vaultToken, setVaultToken] = useState<string>("");
@@ -212,6 +224,7 @@ function AppWorkspace() {
   }, [windowState]);
 
   const [nav, setNav] = useState<NavSelection>({ kind: "all" });
+  const navRef = useRef<NavSelection>({ kind: "all" });
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTag, setActiveTag] = useState("");
   const [sortBy, setSortBy] = useState<PromptSortBy>("updatedAt");
@@ -223,6 +236,14 @@ function AppWorkspace() {
   const [boardPrompts, setBoardPrompts] = useState<PromptItem[]>([]);
   const [spaceActivePrompts, setSpaceActivePrompts] = useState<PromptItem[]>([]);
   const [trashCount, setTrashCount] = useState(0);
+  const [todos, setTodos] = useState<TodoItem[]>([]);
+  const todosRef = useRef<TodoItem[]>([]);
+  const busyTodoIdsRef = useRef<Set<string>>(new Set());
+  const [busyTodoIds, setBusyTodoIds] = useState<ReadonlySet<string>>(new Set());
+  const tempTodoSeqRef = useRef(0);
+  const todoCreateInFlightRef = useRef(false);
+  const todoReorderInFlightRef = useRef(false);
+  const todoClearInFlightRef = useRef(false);
   const [loading, setLoading] = useState(true);
 
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
@@ -237,6 +258,9 @@ function AppWorkspace() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorSessionKey, setEditorSessionKey] = useState(0);
   const [editingPrompt, setEditingPrompt] = useState<PromptItem | null>(null);
+  const [editingTodo, setEditingTodo] = useState<TodoItem | null>(null);
+  const [todoEditorSessionKey, setTodoEditorSessionKey] = useState(0);
+  const todoEditTriggerRef = useRef<HTMLElement | null>(null);
   const [moveModalState, setMoveModalState] = useState<{
     prompt: PromptItem;
     targetSpace: SpaceKind;
@@ -248,6 +272,35 @@ function AppWorkspace() {
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [resetVaultOpen, setResetVaultOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    navRef.current = nav;
+  }, [nav]);
+
+  const applyTodos = useCallback((next: TodoItem[]) => {
+    const sorted = sortTodos(next);
+    todosRef.current = sorted;
+    setTodos(sorted);
+  }, []);
+
+  const applyLoadedTodos = useCallback(
+    (loaded: TodoItem[]) => {
+      applyTodos([
+        ...loaded,
+        ...todosRef.current.filter((item) => isOptimisticTodoId(item.id)),
+      ]);
+    },
+    [applyTodos],
+  );
+
+  const setTodoBusy = useCallback((id: string, busy: boolean) => {
+    if (busy) {
+      busyTodoIdsRef.current.add(id);
+    } else {
+      busyTodoIdsRef.current.delete(id);
+    }
+    setBusyTodoIds(new Set(busyTodoIdsRef.current));
+  }, []);
 
   const handleSessionLocked = useCallback(
     (notify: boolean) => {
@@ -300,6 +353,7 @@ function AppWorkspace() {
     setMobileDrawerOpen(false);
     setEditorOpen(false);
     setEditingPrompt(null);
+    setEditingTodo(null);
     setSettingsOpen(false);
     setMoveModalState(null);
     setDeleteTarget(null);
@@ -461,6 +515,9 @@ function AppWorkspace() {
       if (windowStateRef.current.boardMode) {
         return;
       }
+      if (navRef.current.kind === "todo") {
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         searchInputRef.current?.focus();
@@ -583,6 +640,7 @@ function AppWorkspace() {
       loadedTrash,
       loadedBoardPrompts,
       loadedOtherCategories,
+      loadedTodos,
     ] = await Promise.all([
       bridge.categories.list(activeSpace, token),
       bridge.tags.list(activeSpace, token),
@@ -613,6 +671,7 @@ function AppWorkspace() {
       canLoadOtherCategories
         ? bridge.categories.list(otherSpace, otherSpace === "vault" ? vaultToken : "")
         : Promise.resolve([]),
+      bridge.todos.list(),
     ]);
 
     return {
@@ -623,6 +682,7 @@ function AppWorkspace() {
       loadedTrashCount: loadedTrash.length,
       loadedBoardPrompts,
       loadedOtherCategories,
+      loadedTodos,
     };
   }, [
     activeSpace,
@@ -648,6 +708,7 @@ function AppWorkspace() {
       setTrashCount(snapshot.loadedTrashCount);
       setBoardPrompts(snapshot.loadedBoardPrompts);
       setOtherSpaceCategories(snapshot.loadedOtherCategories);
+      applyLoadedTodos(snapshot.loadedTodos);
 
       if (
         nav.kind === "category" &&
@@ -669,7 +730,7 @@ function AppWorkspace() {
     } finally {
       setLoading(false);
     }
-  }, [fetchBoardSnapshot, handleSessionLocked, nav, showToast]);
+  }, [applyLoadedTodos, fetchBoardSnapshot, handleSessionLocked, nav, showToast]);
 
   useEffect(() => {
     let cancelled = false;
@@ -686,6 +747,7 @@ function AppWorkspace() {
         setTrashCount(snapshot.loadedTrashCount);
         setBoardPrompts(snapshot.loadedBoardPrompts);
         setOtherSpaceCategories(snapshot.loadedOtherCategories);
+        applyLoadedTodos(snapshot.loadedTodos);
         setLoading(false);
       } catch (err) {
         if (cancelled) {
@@ -708,11 +770,11 @@ function AppWorkspace() {
     return () => {
       cancelled = true;
     };
-  }, [fetchBoardSnapshot, handleSessionLocked, showToast]);
+  }, [applyLoadedTodos, fetchBoardSnapshot, handleSessionLocked, showToast]);
 
   const sidebarCounts = useMemo(
-    () => deriveSidebarCounts(spaceActivePrompts, trashCount),
-    [spaceActivePrompts, trashCount],
+    () => deriveSidebarCounts(spaceActivePrompts, trashCount, todos),
+    [spaceActivePrompts, trashCount, todos],
   );
 
   const spaceTags = useMemo(
@@ -1212,20 +1274,296 @@ function AppWorkspace() {
     }
   };
 
+  const handleSelectNav = (nextNav: NavSelection) => {
+    if (nextNav.kind === "todo") {
+      setSearchQuery("");
+      setActiveTag("");
+      if (activeSpace === "vault") {
+        setActiveSpace("public");
+        setEditorOpen(false);
+        setEditingPrompt(null);
+        setMoveModalState(null);
+        setDeleteTarget(null);
+      }
+    } else if (nextNav.kind === "trash") {
+      setActiveTag("");
+    }
+    setNav(nextNav);
+  };
+
+  const openTodoEditor = (todo: TodoItem, trigger?: HTMLElement | null) => {
+    todoEditTriggerRef.current =
+      trigger ??
+      (typeof document !== "undefined" &&
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null);
+    setEditingTodo(todo);
+    setTodoEditorSessionKey((prev) => prev + 1);
+  };
+
+  const handleCreateTodo = async (
+    rawTitle: string,
+    scope: TodoScope,
+    dueDate: string | null,
+  ): Promise<boolean> => {
+    const title = rawTitle.trim();
+    if (!title || todoCreateInFlightRef.current) {
+      return false;
+    }
+    todoCreateInFlightRef.current = true;
+    tempTodoSeqRef.current += 1;
+    const tempId = `${OPTIMISTIC_TODO_PREFIX}${tempTodoSeqRef.current}`;
+    const now = new Date().toISOString();
+    const optimistic: TodoItem = {
+      id: tempId,
+      title,
+      note: "",
+      scope,
+      dueDate: scope === "short" ? dueDate : null,
+      completed: false,
+      sortOrder: nextPendingTopSortOrder(todosRef.current, scope),
+      createdAt: now,
+      updatedAt: now,
+      completedAt: null,
+    };
+    setTodoBusy(tempId, true);
+    applyTodos([optimistic, ...todosRef.current]);
+    try {
+      const created = await bridge.todos.create(title, "", scope, dueDate);
+      const rest = todosRef.current.filter(
+        (item) => item.id !== tempId && item.id !== created.id,
+      );
+      applyTodos([...rest, created]);
+      return true;
+    } catch (err) {
+      applyTodos(todosRef.current.filter((item) => item.id !== tempId));
+      showToast({
+        status: "error",
+        title: "添加失败",
+        description: formatErrorMessage(err),
+      });
+      return false;
+    } finally {
+      setTodoBusy(tempId, false);
+      todoCreateInFlightRef.current = false;
+    }
+  };
+
+  const handleUpdateTodo = async (
+    id: string,
+    title: string,
+    note: string,
+    scope: TodoScope,
+    dueDate: string | null,
+  ): Promise<void> => {
+    const updated = await bridge.todos.update(id, title, note, scope, dueDate);
+    const rest = todosRef.current.filter(
+      (item) => item.id !== id && item.id !== updated.id,
+    );
+    applyTodos([...rest, updated]);
+  };
+
+  const handleToggleTodo = async (
+    todo: TodoItem,
+    completed: boolean,
+  ): Promise<boolean> => {
+    if (
+      isOptimisticTodoId(todo.id) ||
+      busyTodoIdsRef.current.has(todo.id)
+    ) {
+      return false;
+    }
+    const current = todosRef.current;
+    const target = current.find((item) => item.id === todo.id);
+    if (!target || target.completed === completed) {
+      return true;
+    }
+    setTodoBusy(todo.id, true);
+    const now = new Date().toISOString();
+    const optimistic: TodoItem = completed
+      ? { ...target, completed: true, completedAt: now, updatedAt: now }
+      : {
+          ...target,
+          completed: false,
+          completedAt: null,
+          sortOrder: nextPendingTopSortOrder(current, target.scope),
+          updatedAt: now,
+        };
+    applyTodos(
+      current.map((item) => (item.id === todo.id ? optimistic : item)),
+    );
+    try {
+      const server = await bridge.todos.setCompleted(todo.id, completed);
+      const latest = todosRef.current;
+      if (latest.some((item) => item.id === todo.id)) {
+        applyTodos(
+          latest.map((item) => (item.id === todo.id ? server : item)),
+        );
+      } else {
+        applyTodos([...latest, server]);
+      }
+      return true;
+    } catch (err) {
+      const latest = todosRef.current;
+      applyTodos(
+        latest.some((item) => item.id === todo.id)
+          ? latest.map((item) => (item.id === todo.id ? target : item))
+          : [...latest, target],
+      );
+      showToast({
+        status: "error",
+        title: "操作失败",
+        description: formatErrorMessage(err),
+      });
+      return false;
+    } finally {
+      setTodoBusy(todo.id, false);
+    }
+  };
+
+  const handleReorderTodos = async (
+    scope: TodoScope,
+    orderedIds: string[],
+  ): Promise<boolean> => {
+    if (todoReorderInFlightRef.current) {
+      return false;
+    }
+    const current = todosRef.current;
+    const pendingById = new Map(
+      current
+        .filter((item) => !item.completed && item.scope === scope)
+        .map((item) => [item.id, item]),
+    );
+    if (
+      orderedIds.length !== pendingById.size ||
+      orderedIds.some((id) => !pendingById.has(id))
+    ) {
+      return false;
+    }
+    todoReorderInFlightRef.current = true;
+    const indexById = new Map(orderedIds.map((id, index) => [id, index]));
+    const now = new Date().toISOString();
+    applyTodos(
+      current.map((item) => {
+        if (item.scope !== scope) {
+          return item;
+        }
+        const nextIndex = indexById.get(item.id);
+        return nextIndex === undefined
+          ? item
+          : { ...item, sortOrder: nextIndex, updatedAt: now };
+      }),
+    );
+    try {
+      await bridge.todos.reorder(scope, orderedIds);
+      return true;
+    } catch (err) {
+      const latest = todosRef.current;
+      applyTodos(
+        latest.map((item) => {
+          const previous = pendingById.get(item.id);
+          return previous && !item.completed
+            ? {
+                ...item,
+                sortOrder: previous.sortOrder,
+                updatedAt: previous.updatedAt,
+              }
+            : item;
+        }),
+      );
+      showToast({
+        status: "error",
+        title: "排序失败",
+        description: formatErrorMessage(err),
+      });
+      return false;
+    } finally {
+      todoReorderInFlightRef.current = false;
+    }
+  };
+
+  const handleDeleteTodo = async (todo: TodoItem): Promise<boolean> => {
+    if (
+      isOptimisticTodoId(todo.id) ||
+      busyTodoIdsRef.current.has(todo.id)
+    ) {
+      return false;
+    }
+    const snapshot = todosRef.current.find((item) => item.id === todo.id);
+    if (!snapshot) {
+      return true;
+    }
+    setTodoBusy(todo.id, true);
+    applyTodos(todosRef.current.filter((item) => item.id !== todo.id));
+    try {
+      await bridge.todos.delete(todo.id);
+      return true;
+    } catch (err) {
+      const latest = todosRef.current;
+      if (!latest.some((item) => item.id === todo.id)) {
+        applyTodos([...latest, snapshot]);
+      }
+      showToast({
+        status: "error",
+        title: "删除失败",
+        description: formatErrorMessage(err),
+      });
+      return false;
+    } finally {
+      setTodoBusy(todo.id, false);
+    }
+  };
+
+  const handleClearCompletedTodos = async (
+    scope: TodoScope,
+  ): Promise<boolean> => {
+    if (todoClearInFlightRef.current) {
+      return false;
+    }
+    const removed = todosRef.current.filter(
+      (item) => item.completed && item.scope === scope,
+    );
+    if (removed.length === 0) {
+      return true;
+    }
+    todoClearInFlightRef.current = true;
+    applyTodos(
+      todosRef.current.filter(
+        (item) => !(item.completed && item.scope === scope),
+      ),
+    );
+    try {
+      await bridge.todos.clearCompleted(scope);
+      return true;
+    } catch (err) {
+      const latest = todosRef.current;
+      const existingIds = new Set(latest.map((item) => item.id));
+      applyTodos([
+        ...latest,
+        ...removed.filter((item) => !existingIds.has(item.id)),
+      ]);
+      showToast({
+        status: "error",
+        title: "清除失败",
+        description: formatErrorMessage(err),
+      });
+      return false;
+    } finally {
+      todoClearInFlightRef.current = false;
+    }
+  };
+
   const defaultEditorCategoryId =
     nav.kind === "category" ? nav.categoryId : null;
   const isTrashView = nav.kind === "trash";
+  const isTodoView = nav.kind === "todo";
   const hasFilters = Boolean(searchQuery.trim() || activeTag);
 
   const sidebarProps = {
     activeSpace,
     nav,
-    onSelectNav: (nextNav: NavSelection) => {
-      setNav(nextNav);
-      if (nextNav.kind === "trash") {
-        setActiveTag("");
-      }
-    },
+    onSelectNav: handleSelectNav,
     onSwitchSpace: handleSwitchSpace,
     counts: sidebarCounts,
     categories,
@@ -1314,8 +1652,7 @@ function AppWorkspace() {
         };
 
   return (
-    <LocaleProvider locale="zh-CN" messages={LOCALE_MESSAGES}>
-      <TooltipProvider>
+    <>
         <div className="h-screen w-full overflow-hidden bg-background text-foreground">
           {windowState.boardMode ? (
             <motion.div
@@ -1367,13 +1704,16 @@ function AppWorkspace() {
               <TopBar
                 activeSpace={activeSpace}
                 vaultStatus={effectiveVaultStatus}
+                isTodoView={isTodoView}
                 query={searchQuery}
                 onQueryChange={setSearchQuery}
                 searchInputRef={searchInputRef}
                 theme={settings.theme}
                 onCycleTheme={() => {
                   void handleUpdateSettings({
-                    theme: getNextThemeMode(settings.theme),
+                    theme: getToggledThemeMode(
+                      resolveEffectiveDark(settings.theme, systemPrefersDark),
+                    ),
                   }).catch(() => {});
                 }}
                 onEnterBoardMode={() => void handleEnterBoardMode()}
@@ -1397,18 +1737,32 @@ function AppWorkspace() {
               <div className="flex min-h-0 w-full flex-1 overflow-hidden">
                 <aside
                   aria-label="分类与空间导航"
-                  className="hidden h-full w-64 shrink-0 border-r border-border bg-background md:block lg:w-72"
+                  data-surface="glass"
+                  className="hidden h-full w-64 shrink-0 border-r border-border md:block lg:w-72"
                 >
                   <SidebarNav {...sidebarProps} />
                 </aside>
 
-                <ScrollArea
-                  fade={0}
-                  className="min-h-0 min-w-0 flex-1"
-                  viewportClassName="px-4 py-5 sm:px-6 lg:px-8"
-                  label="工作区主内容"
+                <div
+                  role="region"
+                  aria-label="工作区主内容"
+                  className="scrollbar-hide min-h-0 min-w-0 flex-1 overflow-y-auto px-inset-lg py-inset-xl sm:px-inset-xl lg:px-inset-2xl"
                 >
-                  <main className="mx-auto w-full max-w-[1200px] space-y-5">
+                  <main className="mx-auto w-full max-w-[1200px] space-y-section">
+                    {isTodoView ? (
+                      <TodoView
+                        todos={todos}
+                        loading={loading}
+                        busyIds={busyTodoIds}
+                        onCreate={handleCreateTodo}
+                        onToggle={handleToggleTodo}
+                        onMove={handleReorderTodos}
+                        onDelete={handleDeleteTodo}
+                        onClearCompleted={handleClearCompletedTodos}
+                        onEdit={openTodoEditor}
+                      />
+                    ) : (
+                      <>
                     <WorkspaceToolbar
                       activeSpace={activeSpace}
                       viewTitle={viewTitle}
@@ -1446,12 +1800,13 @@ function AppWorkspace() {
                           }}
                           aria-busy="true"
                           aria-label="正在加载提示词"
-                          className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+                          className="grid grid-cols-1 gap-gutter md:grid-cols-2 xl:grid-cols-3"
                         >
                           {[0, 1, 2].map((item) => (
-                            <div
+                            <Skeleton
                               key={item}
-                              className="h-44 animate-pulse rounded-2xl border border-border bg-card p-4"
+                              variant="rect"
+                              height={176}
                             />
                           ))}
                         </motion.div>
@@ -1473,25 +1828,25 @@ function AppWorkspace() {
                             duration: motionTokens.duration.standard,
                             ease: [...motionTokens.ease.enter],
                           }}
-                          className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-background px-6 py-14 text-center"
+                          className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-background px-inset-xl py-inset-3xl text-center"
                         >
                           <span className="inline-flex size-12 items-center justify-center rounded-full bg-card text-muted-foreground">
                             {isTrashView ? (
-                              <AppIcon icon={Trash} size={22} className="size-5" />
+                              <IconTrash size={20} />
                             ) : hasFilters ? (
-                              <AppIcon icon={Search} size={22} className="size-5" />
+                              <IconSearch size={20} />
                             ) : (
-                              <AppIcon icon={FileText} size={22} className="size-5" />
+                              <IconFileText size={20} />
                             )}
                           </span>
-                          <h3 className="font-display mt-3 text-base font-medium tracking-tight text-foreground">
+                          <h3 className="font-display mt-stack-md text-base font-medium tracking-tight text-foreground">
                             {isTrashView
                               ? "回收站为空"
                               : hasFilters
                                 ? "无匹配项"
                                 : "暂无内容"}
                           </h3>
-                          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                          <div className="mt-stack-lg flex flex-wrap items-center justify-center gap-inline-sm">
                             {hasFilters ? (
                               <Button
                                 variant="secondary"
@@ -1508,9 +1863,9 @@ function AppWorkspace() {
                               <Button
                                 variant="primary"
                                 size="sm"
+                                leftIcon={<IconPlus size={14} />}
                                 onClick={() => openPromptEditor(null)}
                               >
-                                <AppIcon icon={Plus} size={14} className="size-3.5" />
                                 新建
                               </Button>
                             ) : null}
@@ -1528,7 +1883,7 @@ function AppWorkspace() {
                               ease: [...motionTokens.ease.standard],
                             }}
                             aria-label="提示词卡片网格"
-                            className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+                            className="grid grid-cols-1 gap-gutter md:grid-cols-2 xl:grid-cols-3"
                           >
                             <AnimatePresence
                               mode="popLayout"
@@ -1607,22 +1962,22 @@ function AppWorkspace() {
                         </LayoutGroup>
                       )}
                     </AnimatePresence>
+                      </>
+                    )}
                   </main>
-                </ScrollArea>
+                </div>
               </div>
 
-              <Drawer
+              <SidebarDrawer
                 open={mobileDrawerOpen}
-                onOpenChange={setMobileDrawerOpen}
-                side="left"
+                onClose={() => setMobileDrawerOpen(false)}
                 ariaLabel="导航侧边栏"
-                className="w-[290px] max-w-[85vw] bg-background"
               >
                 <SidebarNav
                   {...sidebarProps}
                   onNavigateComplete={() => setMobileDrawerOpen(false)}
                 />
-              </Drawer>
+              </SidebarDrawer>
 
               <PromptEditorModal
                 open={editorOpen}
@@ -1643,6 +1998,18 @@ function AppWorkspace() {
                 onCreateTag={handleCreateTag}
                 onRenameTag={handleRenameTag}
                 onDeleteTag={handleDeleteTag}
+              />
+
+              <TodoEditModal
+                todo={editingTodo}
+                sessionKey={todoEditorSessionKey}
+                onOpenChange={(open) => {
+                  if (!open) {
+                    setEditingTodo(null);
+                  }
+                }}
+                onSave={handleUpdateTodo}
+                returnFocusRef={todoEditTriggerRef}
               />
 
               <MoveSpaceModal
@@ -1706,10 +2073,14 @@ function AppWorkspace() {
             </motion.div>
           )}
         </div>
-
-        <ToastStack label="通知消息" position="bottom-right" />
-      </TooltipProvider>
-    </LocaleProvider>
+        <Toaster
+          position="bottom-right"
+          visibleToasts={4}
+          duration={3600}
+          containerAriaLabel="通知消息"
+          className="app-toaster"
+        />
+    </>
   );
 }
 
@@ -1731,9 +2102,7 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <ToastStackProvider duration={3600} limit={4}>
-        <AppWorkspace />
-      </ToastStackProvider>
+      <AppWorkspace />
     </MotionConfig>
   );
 }

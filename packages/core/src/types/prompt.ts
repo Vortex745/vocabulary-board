@@ -21,6 +21,21 @@ export interface TagItem {
   updatedAt: string;
 }
 
+export type TodoScope = "short" | "long";
+
+export interface TodoItem {
+  id: string;
+  title: string;
+  note: string;
+  scope: TodoScope;
+  dueDate: string | null;
+  completed: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
 export interface PromptItem {
   id: string;
   space: SpaceKind;
