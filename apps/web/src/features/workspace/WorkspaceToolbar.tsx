@@ -64,7 +64,7 @@ export function WorkspaceToolbar({
     : motionTokens.spring.morph;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-stack-lg">
       <AnimatePresence initial={false}>
         {activeSpace === "vault" ? (
           <motion.div
@@ -90,14 +90,14 @@ export function WorkspaceToolbar({
           >
             <section
               aria-label="私密空间操作"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3.5 py-2"
+              className="flex flex-wrap items-center justify-between gap-inline-sm rounded-xl border border-border bg-card px-inset-lg py-inset-sm"
             >
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+              <span className="inline-flex items-center gap-inline-sm text-xs font-medium text-foreground">
                 <IconShieldCheck size={14} className="text-success" />
                 私密空间
               </span>
 
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-inline-sm">
                 <Button variant="ghost" size="sm" onClick={onSwitchToPublic}>
                   返回
                 </Button>
@@ -123,8 +123,8 @@ export function WorkspaceToolbar({
         ) : null}
       </AnimatePresence>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col gap-stack-md sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-inline-sm">
           <h2 className="font-display relative inline-grid overflow-hidden text-xl font-medium tracking-tight text-foreground">
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.span
@@ -154,7 +154,7 @@ export function WorkspaceToolbar({
             </AnimatePresence>
           </h2>
 
-          <span className="relative inline-grid h-6 min-w-6 place-items-center overflow-hidden rounded-full bg-card px-2 text-xs font-medium tabular-nums text-muted-foreground">
+          <span className="relative inline-grid h-6 min-w-6 place-items-center overflow-hidden rounded-full bg-card px-inset-sm text-xs font-medium tabular-nums text-muted-foreground">
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.span
                 key={promptCount}
@@ -207,7 +207,7 @@ export function WorkspaceToolbar({
           </AnimatePresence>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-inline-sm sm:justify-end">
           <div role="group" aria-label="排序">
             <SegmentedControl
               value={sortBy}
@@ -273,14 +273,14 @@ export function WorkspaceToolbar({
               <div
                 role="group"
                 aria-label="标签筛选"
-                className="flex flex-wrap items-center gap-1.5 py-0.5"
+                className="flex flex-wrap items-center gap-inline-sm py-inset-xs"
               >
                 <button
                   type="button"
                   aria-pressed={activeTag === ""}
                   onClick={() => onSelectTag("")}
                   className={cn(
-                    "press relative isolate inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent",
+                    "press relative isolate inline-flex h-8 items-center rounded-full border px-inset-md text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent",
                     activeTag === ""
                       ? "border-transparent text-primary-foreground"
                       : "border-border bg-background text-muted-foreground hover:bg-card hover:text-foreground",
@@ -305,7 +305,7 @@ export function WorkspaceToolbar({
                       aria-pressed={active}
                       onClick={() => onSelectTag(active ? "" : item.tag)}
                       className={cn(
-                        "press relative isolate inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent",
+                        "press relative isolate inline-flex h-8 items-center gap-inline-sm rounded-full border px-inset-md text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent",
                         active
                           ? "border-transparent text-primary-foreground"
                           : "border-border bg-background text-muted-foreground hover:bg-card hover:text-foreground",

@@ -269,10 +269,10 @@ export function TrayMenuView() {
             ease: [...motionTokens.ease.enter],
           }}
           onKeyDown={handleMenuKeyDown}
-          className="flex h-full w-full select-none flex-col gap-0.5 text-foreground"
+          className="flex h-full w-full select-none flex-col gap-stack-xs text-foreground"
         >
-          <div className="mb-1 flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border px-2">
-            <div className="flex min-w-0 items-center gap-2">
+          <div className="mb-stack-xs flex h-8 shrink-0 items-center justify-between gap-inline-sm border-b border-border px-inset-sm">
+            <div className="flex min-w-0 items-center gap-inline-sm">
               <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-background">
                 <IconStack2 size={11} />
               </span>
@@ -292,7 +292,7 @@ export function TrayMenuView() {
             ) : null}
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-0.5">
+          <div className="flex min-h-0 flex-1 flex-col gap-stack-xs">
             <MenuItem
               icon={<IconAppWindow size={15} />}
               onSelect={() => void runAction("show")}
@@ -353,12 +353,12 @@ export function TrayMenuView() {
     };
 
     return (
-      <div className="flex min-h-screen w-full flex-col items-center justify-center gap-4 bg-card p-6 text-foreground">
+      <div className="flex min-h-screen w-full flex-col items-center justify-center gap-stack-lg bg-card p-inset-xl text-foreground">
         <div className="h-[208px] w-[232px] overflow-hidden rounded-xl border border-border-strong bg-background shadow-lg">
           {menuSurface}
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center justify-center gap-inline-sm text-xs">
           <Button variant="outline" size="sm" onClick={cyclePreviewTheme}>
             主题：{settings.theme}
           </Button>

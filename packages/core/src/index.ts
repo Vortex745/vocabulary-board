@@ -10,6 +10,7 @@ export type {
   TagItem,
   ThemeMode,
   TodoItem,
+  TodoScope,
   UpdatePromptInput,
   VaultAuthResult,
   VaultStatus,

@@ -73,7 +73,7 @@ export function SidebarDrawer({
         data-surface="glass"
         className="app-drawer-panel"
       >
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-border pl-4 pr-2">
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-border pl-inset-lg pr-inset-sm">
           <span className="font-display text-sm font-medium tracking-tight text-foreground">
             导航
           </span>

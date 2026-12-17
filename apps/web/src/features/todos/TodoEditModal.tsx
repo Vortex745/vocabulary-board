@@ -6,24 +6,32 @@ import {
   type RefObject,
 } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import type { TodoItem } from "@vocabulary-board/core";
-import { Button, Input, Textarea } from "@sakaniui/react";
+import type { TodoItem, TodoScope } from "@vocabulary-board/core";
+import { Button, Input, SegmentedControl, Textarea } from "@sakaniui/react";
 import { AppModal } from "../../components/AppModal";
 import { motionTokens } from "../../lib/motion-tokens";
 import {
   MAX_TODO_NOTE_LENGTH,
   MAX_TODO_TITLE_LENGTH,
+  normalizeTodoDueDate,
   normalizeTodoNote,
   normalizeTodoTitle,
 } from "../../lib/todo-helpers";
 import { formatErrorMessage } from "../shared/board-helpers";
 import { UnsavedChangesModal } from "../prompts/ConfirmModals";
+import { TodoDatePicker } from "./TodoDatePicker";
 
 export interface TodoEditModalProps {
   todo: TodoItem | null;
   sessionKey: number;
   onOpenChange: (open: boolean) => void;
-  onSave: (id: string, title: string, note: string) => Promise<void>;
+  onSave: (
+    id: string,
+    title: string,
+    note: string,
+    scope: TodoScope,
+    dueDate: string | null,
+  ) => Promise<void>;
   returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
@@ -38,18 +46,30 @@ function TodoEditBody({
   onDirtyChange: (dirty: boolean) => void;
   onRequestClose: (dirty: boolean) => void;
   onForceClose: () => void;
-  onSave: (id: string, title: string, note: string) => Promise<void>;
+  onSave: (
+    id: string,
+    title: string,
+    note: string,
+    scope: TodoScope,
+    dueDate: string | null,
+  ) => Promise<void>;
 }) {
   const reduced = useReducedMotion() ?? false;
   const [title, setTitle] = useState(todo.title);
   const [note, setNote] = useState(todo.note);
+  const [scope, setScope] = useState<TodoScope>(todo.scope);
+  const [dueDate, setDueDate] = useState<string | null>(todo.dueDate);
   const [saveState, setSaveState] = useState<
     "idle" | "loading" | "success" | "error"
   >("idle");
   const [titleError, setTitleError] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const dirty = title !== todo.title || note !== todo.note;
+  const dirty =
+    title !== todo.title ||
+    note !== todo.note ||
+    scope !== todo.scope ||
+    dueDate !== todo.dueDate;
 
   useEffect(() => {
     onDirtyChange(dirty);
@@ -72,11 +92,18 @@ function TodoEditBody({
       setFormError(formatErrorMessage(err));
       return;
     }
+    let cleanDueDate: string | null;
+    try {
+      cleanDueDate = normalizeTodoDueDate(scope, dueDate);
+    } catch (err) {
+      setFormError(formatErrorMessage(err));
+      return;
+    }
 
     setSaveState("loading");
     setFormError(null);
     try {
-      await onSave(todo.id, cleanTitle, cleanNote);
+      await onSave(todo.id, cleanTitle, cleanNote, scope, cleanDueDate);
       setSaveState("success");
       onDirtyChange(false);
       onForceClose();
@@ -91,7 +118,7 @@ function TodoEditBody({
       onSubmit={(event) => void handleSubmit(event)}
       className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="space-y-4">
+      <div className="space-y-stack-lg">
         <Input
           label="标题"
           value={title}
@@ -110,6 +137,48 @@ function TodoEditBody({
           maxLength={MAX_TODO_TITLE_LENGTH}
           autoComplete="off"
         />
+
+        <div className="space-y-stack-sm">
+          <p className="text-xs font-medium text-muted-foreground">分组</p>
+          <div role="group" aria-label="待办分组">
+            <SegmentedControl
+              options={[
+                { value: "short", label: "短期待办" },
+                { value: "long", label: "长期待办" },
+              ]}
+              value={scope}
+              onChange={(next) => {
+                setScope(next as TodoScope);
+                if (next === "long") {
+                  setDueDate(null);
+                }
+                if (formError) {
+                  setFormError(null);
+                }
+              }}
+            />
+          </div>
+        </div>
+
+        {scope === "short" ? (
+          <div className="space-y-stack-sm">
+            <p className="text-xs font-medium text-muted-foreground">
+              日期（可选）
+            </p>
+            <div>
+              <TodoDatePicker
+                value={dueDate}
+                onChange={(next) => {
+                  setDueDate(next);
+                  if (formError) {
+                    setFormError(null);
+                  }
+                }}
+                disabled={saveState === "loading"}
+              />
+            </div>
+          </div>
+        ) : null}
 
         <Textarea
           label="备注"
@@ -135,7 +204,7 @@ function TodoEditBody({
               animate={{ opacity: 1, y: 0 }}
               exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
               transition={{ duration: motionTokens.duration.fast }}
-              className="rounded-2xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs text-destructive"
+              className="rounded-2xl border border-destructive/30 bg-destructive/10 px-inset-lg py-inset-sm text-xs text-destructive"
             >
               {formError}
             </motion.p>
@@ -143,7 +212,7 @@ function TodoEditBody({
         </AnimatePresence>
       </div>
 
-      <div className="mt-4 flex shrink-0 items-center justify-end gap-2 border-t border-border pt-4">
+      <div className="mt-stack-lg flex shrink-0 items-center justify-end gap-inline-sm border-t border-border pt-inset-lg">
         <Button
           type="button"
           variant="ghost"

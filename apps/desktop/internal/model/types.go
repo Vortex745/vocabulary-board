@@ -25,6 +25,13 @@ const (
 	SortByCreatedAt PromptSortBy = "createdAt"
 )
 
+type TodoScope string
+
+const (
+	TodoScopeShort TodoScope = "short"
+	TodoScopeLong  TodoScope = "long"
+)
+
 var (
 	ErrNotFound                = errors.New("record not found")
 	ErrValidation              = errors.New("validation error")
@@ -54,14 +61,16 @@ type Tag struct {
 }
 
 type Todo struct {
-	ID          string  `json:"id"`
-	Title       string  `json:"title"`
-	Note        string  `json:"note"`
-	Completed   bool    `json:"completed"`
-	SortOrder   int     `json:"sortOrder"`
-	CreatedAt   string  `json:"createdAt"`
-	UpdatedAt   string  `json:"updatedAt"`
-	CompletedAt *string `json:"completedAt"`
+	ID          string    `json:"id"`
+	Title       string    `json:"title"`
+	Note        string    `json:"note"`
+	Scope       TodoScope `json:"scope"`
+	DueDate     *string   `json:"dueDate"`
+	Completed   bool      `json:"completed"`
+	SortOrder   int       `json:"sortOrder"`
+	CreatedAt   string    `json:"createdAt"`
+	UpdatedAt   string    `json:"updatedAt"`
+	CompletedAt *string   `json:"completedAt"`
 }
 
 type Prompt struct {

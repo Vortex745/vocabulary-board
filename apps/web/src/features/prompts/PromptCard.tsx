@@ -151,8 +151,8 @@ export function PromptCard({
         interactive={!isTrashView}
         className="app-prompt-card h-full w-full"
       >
-        <div className="flex h-full min-h-0 flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
+        <div className="flex h-full min-h-0 flex-col gap-stack-sm">
+          <div className="flex items-center justify-between gap-inline-sm">
             <h3 className="min-w-0 font-display text-sm font-medium tracking-tight text-foreground">
               {isTrashView ? (
                 <span className="block truncate">{prompt.title}</span>
@@ -234,9 +234,9 @@ export function PromptCard({
             </p>
           </div>
 
-          <div className="flex flex-col gap-2.5 border-t border-border pt-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <div className="flex flex-col gap-stack-sm border-t border-border pt-inset-md">
+            <div className="flex flex-wrap items-center justify-between gap-inline-sm">
+              <div className="flex min-w-0 flex-wrap items-center gap-inline-sm">
                 <Badge
                   variant="neutral"
                   leftIcon={<IconFolder size={12} />}
@@ -265,7 +265,7 @@ export function PromptCard({
 
             {!isTrashView ? (
               <div
-                className="flex items-center justify-between gap-2 pt-0.5"
+                className="flex items-center justify-between gap-inline-sm pt-inset-xs"
                 onClick={(event) => event.stopPropagation()}
                 onDoubleClick={(event) => event.stopPropagation()}
                 onPointerDown={(event) => event.stopPropagation()}
@@ -284,7 +284,7 @@ export function PromptCard({
 
             {isTrashView ? (
               <div
-                className="flex items-center justify-end gap-2 pt-0.5"
+                className="flex items-center justify-end gap-inline-sm pt-inset-xs"
                 onClick={(event) => event.stopPropagation()}
                 onDoubleClick={(event) => event.stopPropagation()}
                 onPointerDown={(event) => event.stopPropagation()}

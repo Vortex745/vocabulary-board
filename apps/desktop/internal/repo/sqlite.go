@@ -79,6 +79,8 @@ CREATE TABLE IF NOT EXISTS todos (
 	id TEXT PRIMARY KEY,
 	title TEXT NOT NULL,
 	note TEXT NOT NULL DEFAULT '',
+	scope TEXT NOT NULL DEFAULT 'short' CHECK (scope IN ('short', 'long')),
+	due_date TEXT,
 	completed INTEGER NOT NULL DEFAULT 0,
 	sort_order INTEGER NOT NULL DEFAULT 0,
 	created_at TEXT NOT NULL,
@@ -95,10 +97,15 @@ CREATE INDEX IF NOT EXISTS idx_prompts_space_board
 	ON prompts(space, deleted_at, in_board);
 `
 
-func hasPromptsColumn(db *sql.DB, target string) (bool, error) {
-	rows, err := db.Query("PRAGMA table_info(prompts)")
+const todoScopeIndexSQL = `
+CREATE INDEX IF NOT EXISTS idx_todos_scope_completed_sort
+	ON todos(scope, completed, sort_order);
+`
+
+func hasColumn(db *sql.DB, table string, target string) (bool, error) {
+	rows, err := db.Query("PRAGMA table_info(" + table + ")")
 	if err != nil {
-		return false, fmt.Errorf("inspect prompts columns: %w", err)
+		return false, fmt.Errorf("inspect %s columns: %w", table, err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -112,20 +119,20 @@ func hasPromptsColumn(db *sql.DB, target string) (bool, error) {
 			pk        int
 		)
 		if scanErr := rows.Scan(&cid, &name, &colType, &notNull, &dfltValue, &pk); scanErr != nil {
-			return false, fmt.Errorf("scan prompts column: %w", scanErr)
+			return false, fmt.Errorf("scan %s column: %w", table, scanErr)
 		}
 		if name == target {
 			return true, nil
 		}
 	}
 	if iterErr := rows.Err(); iterErr != nil {
-		return false, fmt.Errorf("iterate prompts columns: %w", iterErr)
+		return false, fmt.Errorf("iterate %s columns: %w", table, iterErr)
 	}
 	return false, nil
 }
 
 func ensurePromptInBoardColumn(db *sql.DB) error {
-	exists, err := hasPromptsColumn(db, "in_board")
+	exists, err := hasColumn(db, "prompts", "in_board")
 	if err != nil {
 		return err
 	}
@@ -136,6 +143,31 @@ func ensurePromptInBoardColumn(db *sql.DB) error {
 	}
 	if _, err := db.Exec(boardIndexSQL); err != nil {
 		return fmt.Errorf("create prompts board index: %w", err)
+	}
+	return nil
+}
+
+func ensureTodoColumns(db *sql.DB) error {
+	hasScope, err := hasColumn(db, "todos", "scope")
+	if err != nil {
+		return err
+	}
+	if !hasScope {
+		if _, err := db.Exec("ALTER TABLE todos ADD COLUMN scope TEXT NOT NULL DEFAULT 'short';"); err != nil {
+			return fmt.Errorf("add todos.scope column: %w", err)
+		}
+	}
+	hasDueDate, err := hasColumn(db, "todos", "due_date")
+	if err != nil {
+		return err
+	}
+	if !hasDueDate {
+		if _, err := db.Exec("ALTER TABLE todos ADD COLUMN due_date TEXT;"); err != nil {
+			return fmt.Errorf("add todos.due_date column: %w", err)
+		}
+	}
+	if _, err := db.Exec(todoScopeIndexSQL); err != nil {
+		return fmt.Errorf("create todos scope index: %w", err)
 	}
 	return nil
 }
@@ -171,6 +203,11 @@ func Open(dbPath string) (*Store, error) {
 	}
 
 	if err := ensurePromptInBoardColumn(db); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("migrate sqlite schema: %w", err)
+	}
+
+	if err := ensureTodoColumns(db); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("migrate sqlite schema: %w", err)
 	}

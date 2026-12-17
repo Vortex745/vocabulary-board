@@ -140,8 +140,8 @@ export function AppModal({
         className="app-modal"
         style={{ ["--app-modal-width" as string]: `${maxWidth}px` }}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 space-y-1">
+        <div className="flex items-start justify-between gap-inline-md">
+          <div className="min-w-0 space-y-stack-xs">
             <h2
               id={titleId}
               className="font-display text-base font-medium tracking-tight text-foreground"
@@ -166,7 +166,7 @@ export function AppModal({
             className="app-modal-close"
           />
         </div>
-        <div className="mt-4">{children}</div>
+        <div className="mt-stack-lg">{children}</div>
       </div>
     </div>,
     document.body,

@@ -58,9 +58,14 @@ func todoTitles(todos []model.Todo) []string {
 
 func mustCreateTodo(t *testing.T, svc *TodoService, title string, note string) model.Todo {
 	t.Helper()
-	todo, err := svc.Create(t.Context(), title, note)
+	return mustCreateScopedTodo(t, svc, title, note, "short", "")
+}
+
+func mustCreateScopedTodo(t *testing.T, svc *TodoService, title string, note string, scope string, dueDate string) model.Todo {
+	t.Helper()
+	todo, err := svc.Create(t.Context(), title, note, scope, dueDate)
 	if err != nil {
-		t.Fatalf("create todo %q: %v", title, err)
+		t.Fatalf("create todo %q (%s): %v", title, scope, err)
 	}
 	return todo
 }
@@ -91,14 +96,14 @@ func TestTodoServiceOrderingLifecycle(t *testing.T) {
 	}
 
 	// Reorder / move operations apply to the explicit pending order.
-	if err := svc.Reorder(ctx, []string{a.ID, c.ID, b.ID}); err != nil {
+	if err := svc.Reorder(ctx, "short", []string{a.ID, c.ID, b.ID}); err != nil {
 		t.Fatalf("reorder pending: %v", err)
 	}
 	if got := todoIDs(mustListTodos(t, svc)); !slices.Equal(got, []string{a.ID, c.ID, b.ID}) {
 		t.Fatalf("expected reordered [A C B], got %v", todoTitles(mustListTodos(t, svc)))
 	}
 	// Simulate "move A down" then "move C up".
-	if err := svc.Reorder(ctx, []string{c.ID, a.ID, b.ID}); err != nil {
+	if err := svc.Reorder(ctx, "short", []string{c.ID, a.ID, b.ID}); err != nil {
 		t.Fatalf("move A down: %v", err)
 	}
 	if got := todoIDs(mustListTodos(t, svc)); !slices.Equal(got, []string{c.ID, a.ID, b.ID}) {
@@ -154,7 +159,7 @@ func TestTodoServiceOrderingLifecycle(t *testing.T) {
 		t.Fatalf("expected pending [A] then completed [B C], got %v", todoTitles(mustListTodos(t, svc)))
 	}
 
-	removed, err := svc.ClearCompleted(ctx)
+	removed, err := svc.ClearCompleted(ctx, "short")
 	if err != nil {
 		t.Fatalf("clear completed: %v", err)
 	}
@@ -164,7 +169,7 @@ func TestTodoServiceOrderingLifecycle(t *testing.T) {
 	if got := todoIDs(mustListTodos(t, svc)); !slices.Equal(got, []string{a.ID}) {
 		t.Fatalf("expected only A after clearing completed, got %v", todoTitles(mustListTodos(t, svc)))
 	}
-	removed, err = svc.ClearCompleted(ctx)
+	removed, err = svc.ClearCompleted(ctx, "short")
 	if err != nil || removed != 0 {
 		t.Fatalf("expected 0 removed on second clear, got %d (%v)", removed, err)
 	}
@@ -219,7 +224,7 @@ func TestTodoServiceReorderValidation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := svc.Reorder(ctx, tc.ids); !errors.Is(err, model.ErrValidation) {
+			if err := svc.Reorder(ctx, "short", tc.ids); !errors.Is(err, model.ErrValidation) {
 				t.Fatalf("expected ErrValidation, got %v", err)
 			}
 		})
@@ -230,14 +235,14 @@ func TestTodoServiceReorderValidation(t *testing.T) {
 		t.Fatalf("expected order unchanged after rejected reorders, got %v", todoTitles(mustListTodos(t, svc)))
 	}
 
-	if err := svc.Reorder(ctx, []string{b.ID, c.ID, a.ID}); err != nil {
+	if err := svc.Reorder(ctx, "short", []string{b.ID, c.ID, a.ID}); err != nil {
 		t.Fatalf("valid reorder failed: %v", err)
 	}
 	if got := todoIDs(mustListTodos(t, svc)); !slices.Equal(got, []string{b.ID, c.ID, a.ID, done.ID}) {
 		t.Fatalf("expected [B C A] then [Done], got %v", todoTitles(mustListTodos(t, svc)))
 	}
 
-	if err := svc.Reorder(ctx, []string{}); !errors.Is(err, model.ErrValidation) {
+	if err := svc.Reorder(ctx, "short", []string{}); !errors.Is(err, model.ErrValidation) {
 		t.Fatalf("expected ErrValidation when pending todos are omitted, got %v", err)
 	}
 
@@ -247,8 +252,109 @@ func TestTodoServiceReorderValidation(t *testing.T) {
 			t.Fatalf("complete %s: %v", id, err)
 		}
 	}
-	if err := svc.Reorder(ctx, nil); err != nil {
+	if err := svc.Reorder(ctx, "short", nil); err != nil {
 		t.Fatalf("expected empty reorder no-op with no pending todos, got %v", err)
+	}
+}
+
+func TestTodoServiceScopesAndDueDates(t *testing.T) {
+	ctx := t.Context()
+	svc, _ := newTodoServiceForTest(t)
+
+	shortA := mustCreateScopedTodo(t, svc, "短期A", "", "short", "2026-12-18")
+	if shortA.Scope != model.TodoScopeShort || shortA.DueDate == nil || *shortA.DueDate != "2026-12-18" {
+		t.Fatalf("expected short todo with due date, got %+v", shortA)
+	}
+	longA := mustCreateScopedTodo(t, svc, "长期A", "", "long", "")
+	if longA.Scope != model.TodoScopeLong || longA.DueDate != nil {
+		t.Fatalf("expected long todo without due date, got %+v", longA)
+	}
+	shortB := mustCreateScopedTodo(t, svc, "短期B", "", "short", "")
+	longB := mustCreateScopedTodo(t, svc, "长期B", "", "long", "")
+
+	// Pending lists are independent and newest lands on top of its own scope only.
+	list := mustListTodos(t, svc)
+	pendingByScope := map[model.TodoScope][]string{}
+	for _, item := range list {
+		if !item.Completed {
+			pendingByScope[item.Scope] = append(pendingByScope[item.Scope], item.ID)
+		}
+	}
+	if !slices.Equal(pendingByScope[model.TodoScopeShort], []string{shortB.ID, shortA.ID}) {
+		t.Fatalf("unexpected short pending order: %v", pendingByScope[model.TodoScopeShort])
+	}
+	if !slices.Equal(pendingByScope[model.TodoScopeLong], []string{longB.ID, longA.ID}) {
+		t.Fatalf("unexpected long pending order: %v", pendingByScope[model.TodoScopeLong])
+	}
+
+	// Reorder validates per scope: mixing groups or omitting a group member is rejected.
+	if err := svc.Reorder(ctx, "short", []string{shortA.ID, shortB.ID, longA.ID}); !errors.Is(err, model.ErrValidation) {
+		t.Fatalf("expected mixed-scope reorder rejected, got %v", err)
+	}
+	if err := svc.Reorder(ctx, "short", []string{shortA.ID}); !errors.Is(err, model.ErrValidation) {
+		t.Fatalf("expected missing short pending rejected, got %v", err)
+	}
+	if err := svc.Reorder(ctx, "long", []string{longB.ID}); !errors.Is(err, model.ErrValidation) {
+		t.Fatalf("expected missing long pending rejected, got %v", err)
+	}
+	if err := svc.Reorder(ctx, "short", []string{shortA.ID, shortB.ID}); err != nil {
+		t.Fatalf("reorder short: %v", err)
+	}
+	// Long order is untouched by the short reorder.
+	list = mustListTodos(t, svc)
+	var longOrder []string
+	for _, item := range list {
+		if item.Scope == model.TodoScopeLong && !item.Completed {
+			longOrder = append(longOrder, item.ID)
+		}
+	}
+	if !slices.Equal(longOrder, []string{longB.ID, longA.ID}) {
+		t.Fatalf("long order changed after short reorder: %v", longOrder)
+	}
+	if err := svc.Reorder(ctx, "long", []string{longA.ID, longB.ID}); err != nil {
+		t.Fatalf("reorder long: %v", err)
+	}
+	// Switching scope moves the pending todo to the top of the target scope and clears due date.
+	moved, err := svc.Update(ctx, shortA.ID, "短期A转长期", "", "long", "")
+	if err != nil {
+		t.Fatalf("move short to long: %v", err)
+	}
+	if moved.Scope != model.TodoScopeLong || moved.DueDate != nil {
+		t.Fatalf("expected moved long todo without due date, got %+v", moved)
+	}
+	longPendingOrder := func() []string {
+		var ids []string
+		for _, item := range mustListTodos(t, svc) {
+			if item.Scope == model.TodoScopeLong && !item.Completed {
+				ids = append(ids, item.ID)
+			}
+		}
+		return ids
+	}
+	if got := longPendingOrder(); !slices.Equal(got, []string{shortA.ID, longA.ID, longB.ID}) {
+		t.Fatalf("expected moved todo at top of long scope, got %v", got)
+	}
+
+	// Completing and clearing completed stays isolated per scope.
+	if _, err := svc.SetCompleted(ctx, shortB.ID, true); err != nil {
+		t.Fatalf("complete short B: %v", err)
+	}
+	if _, err := svc.SetCompleted(ctx, longB.ID, true); err != nil {
+		t.Fatalf("complete long B: %v", err)
+	}
+	removed, err := svc.ClearCompleted(ctx, "short")
+	if err != nil || removed != 1 {
+		t.Fatalf("clear short completed: removed=%d err=%v", removed, err)
+	}
+	if got := len(mustListTodos(t, svc)); got != 3 {
+		t.Fatalf("expected long completed to survive short clear, got %d todos", got)
+	}
+	// Reopening a completed todo puts it at the top of its own scope.
+	if _, err := svc.SetCompleted(ctx, longB.ID, false); err != nil {
+		t.Fatalf("reopen long B: %v", err)
+	}
+	if got := longPendingOrder(); !slices.Equal(got, []string{longB.ID, shortA.ID, longA.ID}) {
+		t.Fatalf("expected reopened long B at top of long scope, got %v", got)
 	}
 }
 
@@ -256,14 +362,29 @@ func TestTodoServiceValidationAndLimits(t *testing.T) {
 	ctx := t.Context()
 	svc, _ := newTodoServiceForTest(t)
 
-	if _, err := svc.Create(ctx, "   \t\n ", "note"); !errors.Is(err, model.ErrValidation) {
+	if _, err := svc.Create(ctx, "   \t\n ", "note", "short", ""); !errors.Is(err, model.ErrValidation) {
 		t.Fatalf("expected ErrValidation for blank title, got %v", err)
 	}
-	if _, err := svc.Create(ctx, strings.Repeat("长", MaxTodoTitleRunes+1), ""); !errors.Is(err, model.ErrValidation) {
+	if _, err := svc.Create(ctx, strings.Repeat("长", MaxTodoTitleRunes+1), "", "short", ""); !errors.Is(err, model.ErrValidation) {
 		t.Fatalf("expected ErrValidation for overlong title, got %v", err)
 	}
-	if _, err := svc.Create(ctx, "ok", strings.Repeat("备", MaxTodoNoteRunes+1)); !errors.Is(err, model.ErrValidation) {
+	if _, err := svc.Create(ctx, "ok", strings.Repeat("备", MaxTodoNoteRunes+1), "short", ""); !errors.Is(err, model.ErrValidation) {
 		t.Fatalf("expected ErrValidation for overlong note, got %v", err)
+	}
+	if _, err := svc.Create(ctx, "ok", "", "weekly", ""); !errors.Is(err, model.ErrValidation) {
+		t.Fatalf("expected ErrValidation for unknown scope, got %v", err)
+	}
+	if _, err := svc.Create(ctx, "ok", "", "short", "2026-02-30"); !errors.Is(err, model.ErrValidation) {
+		t.Fatalf("expected ErrValidation for impossible due date, got %v", err)
+	}
+	if _, err := svc.Create(ctx, "ok", "", "short", "2026-1-5"); !errors.Is(err, model.ErrValidation) {
+		t.Fatalf("expected ErrValidation for non-padded due date, got %v", err)
+	}
+	if _, err := svc.Create(ctx, "ok", "", "short", "2026-12-18T00:00:00Z"); !errors.Is(err, model.ErrValidation) {
+		t.Fatalf("expected ErrValidation for non-date due date, got %v", err)
+	}
+	if _, err := svc.Create(ctx, "ok", "", "long", "2026-12-18"); !errors.Is(err, model.ErrValidation) {
+		t.Fatalf("expected ErrValidation for long-term due date, got %v", err)
 	}
 
 	edited := mustCreateTodo(t, svc, "  "+strings.Repeat("好", MaxTodoTitleRunes)+"  ", "  "+strings.Repeat("注", MaxTodoNoteRunes)+"  ")
@@ -279,27 +400,30 @@ func TestTodoServiceValidationAndLimits(t *testing.T) {
 		t.Fatalf("expected trimmed title/note, got %q / %q", trimmed.Title, trimmed.Note)
 	}
 
-	if err := svc.Reorder(ctx, []string{}); !errors.Is(err, model.ErrValidation) {
+	if err := svc.Reorder(ctx, "short", []string{}); !errors.Is(err, model.ErrValidation) {
 		t.Fatalf("expected ErrValidation reordering with missing pending id, got %v", err)
 	}
+	if err := svc.Reorder(ctx, "weekly", nil); !errors.Is(err, model.ErrValidation) {
+		t.Fatalf("expected ErrValidation for unknown reorder scope, got %v", err)
+	}
 
-	if _, err := svc.Update(ctx, "  ", "标题", ""); !errors.Is(err, model.ErrValidation) {
+	if _, err := svc.Update(ctx, "  ", "标题", "", "short", ""); !errors.Is(err, model.ErrValidation) {
 		t.Fatalf("expected ErrValidation for blank id, got %v", err)
 	}
-	if _, err := svc.Update(ctx, "missing", "标题", ""); !errors.Is(err, model.ErrNotFound) {
+	if _, err := svc.Update(ctx, "missing", "标题", "", "short", ""); !errors.Is(err, model.ErrNotFound) {
 		t.Fatalf("expected ErrNotFound for unknown update id, got %v", err)
 	}
-	if _, err := svc.Update(ctx, trimmed.ID, " ", ""); !errors.Is(err, model.ErrValidation) {
+	if _, err := svc.Update(ctx, trimmed.ID, " ", "", "short", ""); !errors.Is(err, model.ErrValidation) {
 		t.Fatalf("expected ErrValidation for blank update title, got %v", err)
 	}
-	if _, err := svc.Update(ctx, trimmed.ID, strings.Repeat("x", MaxTodoTitleRunes+1), ""); !errors.Is(err, model.ErrValidation) {
+	if _, err := svc.Update(ctx, trimmed.ID, strings.Repeat("x", MaxTodoTitleRunes+1), "", "short", ""); !errors.Is(err, model.ErrValidation) {
 		t.Fatalf("expected ErrValidation for overlong update title, got %v", err)
 	}
-	updated, err := svc.Update(ctx, trimmed.ID, "  买酸奶  ", "  一盒  ")
+	updated, err := svc.Update(ctx, trimmed.ID, "  买酸奶  ", "  一盒  ", "short", "2026-12-20")
 	if err != nil {
 		t.Fatalf("update todo: %v", err)
 	}
-	if updated.Title != "买酸奶" || updated.Note != "一盒" || updated.ID != trimmed.ID {
+	if updated.Title != "买酸奶" || updated.Note != "一盒" || updated.ID != trimmed.ID || updated.DueDate == nil || *updated.DueDate != "2026-12-20" {
 		t.Fatalf("unexpected updated todo: %+v", updated)
 	}
 
@@ -343,11 +467,11 @@ func TestTodoServiceValidationAndLimits(t *testing.T) {
 	// Validation errors must never echo title/note payloads.
 	const secretTitle = "SENTINEL-TITLE-SECRET"
 	const secretNote = "SENTINEL-NOTE-SECRET"
-	_, err = svc.Create(ctx, "  ", secretNote)
+	_, err = svc.Create(ctx, "  ", secretNote, "short", "")
 	if err == nil || strings.Contains(err.Error(), secretNote) || strings.Contains(err.Error(), secretTitle) {
 		t.Fatalf("expected blank-title error without payload leak, got %v", err)
 	}
-	_, err = svc.Update(ctx, "missing", secretTitle, secretNote)
+	_, err = svc.Update(ctx, "missing", secretTitle, secretNote, "short", "")
 	if err == nil || strings.Contains(err.Error(), secretTitle) || strings.Contains(err.Error(), secretNote) {
 		t.Fatalf("expected unknown-id error without payload leak, got %v", err)
 	}
@@ -475,7 +599,7 @@ func TestTodoServiceRandomSequenceMatchesReferenceModel(t *testing.T) {
 			if rng.Intn(3) == 0 {
 				rng.Shuffle(len(ids), func(a, b int) { ids[a], ids[b] = ids[b], ids[a] })
 			}
-			if err := svc.Reorder(ctx, ids); err != nil {
+			if err := svc.Reorder(ctx, "short", ids); err != nil {
 				t.Fatalf("step %d reorder: %v", step, err)
 			}
 			byID := make(map[string]refTodo, len(pending))
@@ -496,7 +620,7 @@ func TestTodoServiceRandomSequenceMatchesReferenceModel(t *testing.T) {
 			target := pool[rng.Intn(len(pool))]
 			newTitle := fmt.Sprintf("改名-%d", step)
 			newNote := fmt.Sprintf("新备注-%d", step)
-			if _, err := svc.Update(ctx, target.id, " "+newTitle+" ", " "+newNote+" "); err != nil {
+			if _, err := svc.Update(ctx, target.id, " "+newTitle+" ", " "+newNote+" ", "short", ""); err != nil {
 				t.Fatalf("step %d update: %v", step, err)
 			}
 			for idx := range pending {
@@ -528,7 +652,7 @@ func TestTodoServiceRandomSequenceMatchesReferenceModel(t *testing.T) {
 			}
 			assertMatches(step, "delete")
 		default:
-			removed, err := svc.ClearCompleted(ctx)
+			removed, err := svc.ClearCompleted(ctx, "short")
 			if err != nil {
 				t.Fatalf("step %d clear completed: %v", step, err)
 			}

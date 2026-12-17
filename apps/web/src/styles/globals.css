@@ -44,6 +44,30 @@
   --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-exit: cubic-bezier(0.32, 0, 0.67, 0);
+
+  /* Semantic spacing tokens on a 4px grid.
+     inset-*: padding inside containers and controls
+     inline-*: gap between siblings in a row
+     stack-*: gap between siblings in a column
+     section / gutter: top-level section separation and grid gutters */
+  --app-space-inset-xs: 4px;
+  --app-space-inset-sm: 8px;
+  --app-space-inset-md: 12px;
+  --app-space-inset-lg: 16px;
+  --app-space-inset-xl: 24px;
+  --app-space-inset-2xl: 32px;
+  --app-space-inset-3xl: 48px;
+  --app-space-inline-xs: 4px;
+  --app-space-inline-sm: 8px;
+  --app-space-inline-md: 12px;
+  --app-space-inline-lg: 16px;
+  --app-space-stack-xs: 4px;
+  --app-space-stack-sm: 8px;
+  --app-space-stack-md: 12px;
+  --app-space-stack-lg: 16px;
+  --app-space-stack-xl: 24px;
+  --app-space-section: 24px;
+  --app-space-gutter: 16px;
 }
 
 .dark {
@@ -76,6 +100,25 @@
   --color-danger: var(--danger);
   --color-success: var(--success);
   --color-warning: var(--warning);
+
+  --spacing-inset-xs: var(--app-space-inset-xs);
+  --spacing-inset-sm: var(--app-space-inset-sm);
+  --spacing-inset-md: var(--app-space-inset-md);
+  --spacing-inset-lg: var(--app-space-inset-lg);
+  --spacing-inset-xl: var(--app-space-inset-xl);
+  --spacing-inset-2xl: var(--app-space-inset-2xl);
+  --spacing-inset-3xl: var(--app-space-inset-3xl);
+  --spacing-inline-xs: var(--app-space-inline-xs);
+  --spacing-inline-sm: var(--app-space-inline-sm);
+  --spacing-inline-md: var(--app-space-inline-md);
+  --spacing-inline-lg: var(--app-space-inline-lg);
+  --spacing-stack-xs: var(--app-space-stack-xs);
+  --spacing-stack-sm: var(--app-space-stack-sm);
+  --spacing-stack-md: var(--app-space-stack-md);
+  --spacing-stack-lg: var(--app-space-stack-lg);
+  --spacing-stack-xl: var(--app-space-stack-xl);
+  --spacing-section: var(--app-space-section);
+  --spacing-gutter: var(--app-space-gutter);
 }
 
 @utility scrollbar-hide {
@@ -192,17 +235,17 @@ html {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--space-16);
+  padding: var(--app-space-inset-lg);
   background: color-mix(in srgb, var(--color-neutral-950) 42%, transparent);
   animation: app-fade-in 160ms var(--ease-enter);
 }
 
 .app-modal {
   width: min(100%, var(--app-modal-width, 480px));
-  max-height: calc(100dvh - var(--space-32));
+  max-height: calc(100dvh - var(--app-space-inset-2xl));
   overflow-y: auto;
   scrollbar-width: none;
-  padding: var(--space-20);
+  padding: var(--app-space-inset-xl);
   border: var(--border-width-100, 1px) solid var(--surface-border);
   border-radius: var(--radius-xl);
   background: var(--surface-bg-overlay);
@@ -223,7 +266,7 @@ html {
 }
 
 .app-modal-close {
-  margin: calc(var(--space-4) * -1) calc(var(--space-4) * -1) 0 0;
+  margin: calc(var(--app-space-inset-xs) * -1) calc(var(--app-space-inset-xs) * -1) 0 0;
 }
 
 .app-drawer-backdrop {
@@ -317,14 +360,14 @@ html {
 
 .app-sidebar {
   width: 100%;
-  padding: var(--space-12) var(--space-12) var(--space-8);
+  padding: var(--app-space-inset-md) var(--app-space-inset-md) var(--app-space-inset-sm);
 }
 
 .app-topbar {
   height: 52px;
-  padding-left: var(--space-12);
-  padding-right: var(--space-12);
-  gap: var(--space-8);
+  padding-left: var(--app-space-inset-md);
+  padding-right: var(--app-space-inset-md);
+  gap: var(--app-space-inline-sm);
   background: var(--surface-bg);
   border-bottom: var(--border-width-100, 1px) solid var(--color-border-subtle);
 }
@@ -341,8 +384,8 @@ html {
 
 .app-vault-badge {
   height: 28px;
-  padding-left: var(--space-10);
-  padding-right: var(--space-10);
+  padding-left: var(--app-space-inset-md);
+  padding-right: var(--app-space-inset-md);
   font-size: 11px;
 }
 
@@ -358,7 +401,7 @@ html {
 }
 
 .app-board-card {
-  padding: var(--space-12);
+  padding: var(--app-space-inset-md);
   border-radius: var(--radius-lg);
   gap: 0;
 }
@@ -415,7 +458,7 @@ html {
 .app-field-row {
   display: flex;
   align-items: center;
-  gap: var(--space-8);
+  gap: var(--app-space-inline-sm);
 }
 
 .app-field-pill {
@@ -437,7 +480,7 @@ html {
 }
 
 .app-field-pill > div > div {
-  padding: 0 var(--space-12);
+  padding: 0 var(--app-space-inset-md);
   min-height: 40px;
 }
 
@@ -448,11 +491,11 @@ html {
 .app-search-field {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--app-space-inline-xs);
   height: 38px;
   min-width: 0;
   width: 100%;
-  padding-right: var(--space-4);
+  padding-right: var(--app-space-inset-xs);
   border: 1px solid var(--color-border-default);
   border-radius: 9999px;
   background: var(--color-bg-surface);
@@ -513,5 +556,12 @@ html {
   height: 100%;
   width: 100%;
   min-width: 0;
-  padding: var(--space-4);
+  padding: var(--app-space-inset-xs);
+}
+
+/* Sakani Calendar has no locale prop; hide its English header/weekday chrome while keeping layout space for the localized overlay. */
+.app-todo-calendar > div:first-child > span,
+.app-todo-calendar > div:first-child > button,
+.app-todo-calendar > div:nth-child(2) > span {
+  visibility: hidden;
 }

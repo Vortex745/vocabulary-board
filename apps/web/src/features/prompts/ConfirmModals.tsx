@@ -80,7 +80,7 @@ function ConfirmDeleteDialog({
       {error ? (
         <p
           role="alert"
-          className="rounded-2xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs text-destructive"
+          className="rounded-2xl border border-destructive/30 bg-destructive/10 px-inset-lg py-inset-sm text-xs text-destructive"
         >
           {error}
         </p>
@@ -188,7 +188,7 @@ function MoveSpaceDialog({
       onConfirm={() => void handleConfirm()}
       className="app-glass-modal"
     >
-      <div className="space-y-4">
+      <div className="space-y-stack-lg">
         <p className="truncate text-xs text-muted-foreground">{prompt.title}</p>
 
         {isMovingToPublic ? (
@@ -216,7 +216,7 @@ function MoveSpaceDialog({
         {error ? (
           <p
             role="alert"
-            className="rounded-2xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs text-destructive"
+            className="rounded-2xl border border-destructive/30 bg-destructive/10 px-inset-lg py-inset-sm text-xs text-destructive"
           >
             {error}
           </p>

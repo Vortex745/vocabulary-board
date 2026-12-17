@@ -17,6 +17,7 @@ import type {
   SpaceKind,
   TagItem,
   TodoItem,
+  TodoScope,
   UpdatePromptInput,
   VaultStatus,
   WindowState,
@@ -1301,7 +1302,11 @@ function AppWorkspace() {
     setTodoEditorSessionKey((prev) => prev + 1);
   };
 
-  const handleCreateTodo = async (rawTitle: string): Promise<boolean> => {
+  const handleCreateTodo = async (
+    rawTitle: string,
+    scope: TodoScope,
+    dueDate: string | null,
+  ): Promise<boolean> => {
     const title = rawTitle.trim();
     if (!title || todoCreateInFlightRef.current) {
       return false;
@@ -1314,8 +1319,10 @@ function AppWorkspace() {
       id: tempId,
       title,
       note: "",
+      scope,
+      dueDate: scope === "short" ? dueDate : null,
       completed: false,
-      sortOrder: nextPendingTopSortOrder(todosRef.current),
+      sortOrder: nextPendingTopSortOrder(todosRef.current, scope),
       createdAt: now,
       updatedAt: now,
       completedAt: null,
@@ -1323,7 +1330,7 @@ function AppWorkspace() {
     setTodoBusy(tempId, true);
     applyTodos([optimistic, ...todosRef.current]);
     try {
-      const created = await bridge.todos.create(title, "");
+      const created = await bridge.todos.create(title, "", scope, dueDate);
       const rest = todosRef.current.filter(
         (item) => item.id !== tempId && item.id !== created.id,
       );
@@ -1347,8 +1354,10 @@ function AppWorkspace() {
     id: string,
     title: string,
     note: string,
+    scope: TodoScope,
+    dueDate: string | null,
   ): Promise<void> => {
-    const updated = await bridge.todos.update(id, title, note);
+    const updated = await bridge.todos.update(id, title, note, scope, dueDate);
     const rest = todosRef.current.filter(
       (item) => item.id !== id && item.id !== updated.id,
     );
@@ -1378,7 +1387,7 @@ function AppWorkspace() {
           ...target,
           completed: false,
           completedAt: null,
-          sortOrder: nextPendingTopSortOrder(current),
+          sortOrder: nextPendingTopSortOrder(current, target.scope),
           updatedAt: now,
         };
     applyTodos(
@@ -1414,6 +1423,7 @@ function AppWorkspace() {
   };
 
   const handleReorderTodos = async (
+    scope: TodoScope,
     orderedIds: string[],
   ): Promise<boolean> => {
     if (todoReorderInFlightRef.current) {
@@ -1421,7 +1431,9 @@ function AppWorkspace() {
     }
     const current = todosRef.current;
     const pendingById = new Map(
-      current.filter((item) => !item.completed).map((item) => [item.id, item]),
+      current
+        .filter((item) => !item.completed && item.scope === scope)
+        .map((item) => [item.id, item]),
     );
     if (
       orderedIds.length !== pendingById.size ||
@@ -1434,6 +1446,9 @@ function AppWorkspace() {
     const now = new Date().toISOString();
     applyTodos(
       current.map((item) => {
+        if (item.scope !== scope) {
+          return item;
+        }
         const nextIndex = indexById.get(item.id);
         return nextIndex === undefined
           ? item
@@ -1441,7 +1456,7 @@ function AppWorkspace() {
       }),
     );
     try {
-      await bridge.todos.reorder(orderedIds);
+      await bridge.todos.reorder(scope, orderedIds);
       return true;
     } catch (err) {
       const latest = todosRef.current;
@@ -1500,18 +1515,26 @@ function AppWorkspace() {
     }
   };
 
-  const handleClearCompletedTodos = async (): Promise<boolean> => {
+  const handleClearCompletedTodos = async (
+    scope: TodoScope,
+  ): Promise<boolean> => {
     if (todoClearInFlightRef.current) {
       return false;
     }
-    const removed = todosRef.current.filter((item) => item.completed);
+    const removed = todosRef.current.filter(
+      (item) => item.completed && item.scope === scope,
+    );
     if (removed.length === 0) {
       return true;
     }
     todoClearInFlightRef.current = true;
-    applyTodos(todosRef.current.filter((item) => !item.completed));
+    applyTodos(
+      todosRef.current.filter(
+        (item) => !(item.completed && item.scope === scope),
+      ),
+    );
     try {
-      await bridge.todos.clearCompleted();
+      await bridge.todos.clearCompleted(scope);
       return true;
     } catch (err) {
       const latest = todosRef.current;
@@ -1723,9 +1746,9 @@ function AppWorkspace() {
                 <div
                   role="region"
                   aria-label="工作区主内容"
-                  className="scrollbar-hide min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8"
+                  className="scrollbar-hide min-h-0 min-w-0 flex-1 overflow-y-auto px-inset-lg py-inset-xl sm:px-inset-xl lg:px-inset-2xl"
                 >
-                  <main className="mx-auto w-full max-w-[1200px] space-y-5">
+                  <main className="mx-auto w-full max-w-[1200px] space-y-section">
                     {isTodoView ? (
                       <TodoView
                         todos={todos}
@@ -1777,7 +1800,7 @@ function AppWorkspace() {
                           }}
                           aria-busy="true"
                           aria-label="正在加载提示词"
-                          className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+                          className="grid grid-cols-1 gap-gutter md:grid-cols-2 xl:grid-cols-3"
                         >
                           {[0, 1, 2].map((item) => (
                             <Skeleton
@@ -1805,7 +1828,7 @@ function AppWorkspace() {
                             duration: motionTokens.duration.standard,
                             ease: [...motionTokens.ease.enter],
                           }}
-                          className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-background px-6 py-14 text-center"
+                          className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-background px-inset-xl py-inset-3xl text-center"
                         >
                           <span className="inline-flex size-12 items-center justify-center rounded-full bg-card text-muted-foreground">
                             {isTrashView ? (
@@ -1816,14 +1839,14 @@ function AppWorkspace() {
                               <IconFileText size={20} />
                             )}
                           </span>
-                          <h3 className="font-display mt-3 text-base font-medium tracking-tight text-foreground">
+                          <h3 className="font-display mt-stack-md text-base font-medium tracking-tight text-foreground">
                             {isTrashView
                               ? "回收站为空"
                               : hasFilters
                                 ? "无匹配项"
                                 : "暂无内容"}
                           </h3>
-                          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                          <div className="mt-stack-lg flex flex-wrap items-center justify-center gap-inline-sm">
                             {hasFilters ? (
                               <Button
                                 variant="secondary"
@@ -1860,7 +1883,7 @@ function AppWorkspace() {
                               ease: [...motionTokens.ease.standard],
                             }}
                             aria-label="提示词卡片网格"
-                            className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+                            className="grid grid-cols-1 gap-gutter md:grid-cols-2 xl:grid-cols-3"
                           >
                             <AnimatePresence
                               mode="popLayout"

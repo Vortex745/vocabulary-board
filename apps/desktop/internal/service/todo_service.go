@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -17,6 +18,7 @@ import (
 const (
 	MaxTodoTitleRunes = 200
 	MaxTodoNoteRunes  = 2000
+	todoDateLayout    = "2006-01-02"
 )
 
 type TodoService struct {
@@ -54,7 +56,7 @@ func (s *TodoService) List(ctx context.Context) (result []model.Todo, err error)
 	return rows, nil
 }
 
-func (s *TodoService) Create(ctx context.Context, title string, note string) (created model.Todo, err error) {
+func (s *TodoService) Create(ctx context.Context, title string, note string, scope string, dueDate string) (created model.Todo, err error) {
 	ctx, end := startServiceSpan(
 		ctx,
 		"TodoService.Create",
@@ -70,6 +72,14 @@ func (s *TodoService) Create(ctx context.Context, title string, note string) (cr
 	if err != nil {
 		return model.Todo{}, err
 	}
+	cleanScope, err := validateTodoScope(scope)
+	if err != nil {
+		return model.Todo{}, err
+	}
+	cleanDueDate, err := validateTodoDueDate(cleanScope, dueDate)
+	if err != nil {
+		return model.Todo{}, err
+	}
 	id, err := repo.NewID()
 	if err != nil {
 		return model.Todo{}, err
@@ -79,6 +89,8 @@ func (s *TodoService) Create(ctx context.Context, title string, note string) (cr
 		ID:        id,
 		Title:     cleanTitle,
 		Note:      cleanNote,
+		Scope:     cleanScope,
+		DueDate:   cleanDueDate,
 		Completed: false,
 		CreatedAt: now,
 		UpdatedAt: now,
@@ -91,7 +103,7 @@ func (s *TodoService) Create(ctx context.Context, title string, note string) (cr
 	return todo, nil
 }
 
-func (s *TodoService) Update(ctx context.Context, id string, title string, note string) (updated model.Todo, err error) {
+func (s *TodoService) Update(ctx context.Context, id string, title string, note string, scope string, dueDate string) (updated model.Todo, err error) {
 	ctx, end := startServiceSpan(
 		ctx,
 		"TodoService.Update",
@@ -110,17 +122,32 @@ func (s *TodoService) Update(ctx context.Context, id string, title string, note 
 	if err != nil {
 		return model.Todo{}, err
 	}
+	cleanScope, err := validateTodoScope(scope)
+	if err != nil {
+		return model.Todo{}, err
+	}
+	cleanDueDate, err := validateTodoDueDate(cleanScope, dueDate)
+	if err != nil {
+		return model.Todo{}, err
+	}
 
 	existing, err := s.todos.GetByID(ctx, id)
 	if err != nil {
 		return model.Todo{}, err
 	}
+	moveToTop := existing.Scope != cleanScope && !existing.Completed
 	now := s.now()
-	if err := s.todos.Update(ctx, id, cleanTitle, cleanNote, now); err != nil {
+	assignedOrder, err := s.todos.Update(ctx, id, cleanTitle, cleanNote, cleanScope, cleanDueDate, moveToTop, now)
+	if err != nil {
 		return model.Todo{}, err
 	}
 	existing.Title = cleanTitle
 	existing.Note = cleanNote
+	existing.Scope = cleanScope
+	existing.DueDate = cleanDueDate
+	if assignedOrder != nil {
+		existing.SortOrder = *assignedOrder
+	}
 	existing.UpdatedAt = now
 	return existing, nil
 }
@@ -165,7 +192,7 @@ func (s *TodoService) SetCompleted(ctx context.Context, id string, completed boo
 		return existing, nil
 	}
 
-	sortOrder, err := s.todos.ReopenAtTop(ctx, id, now)
+	sortOrder, err := s.todos.ReopenAtTop(ctx, id, existing.Scope, now)
 	if err != nil {
 		return model.Todo{}, err
 	}
@@ -176,7 +203,7 @@ func (s *TodoService) SetCompleted(ctx context.Context, id string, completed boo
 	return existing, nil
 }
 
-func (s *TodoService) Reorder(ctx context.Context, orderedIDs []string) (err error) {
+func (s *TodoService) Reorder(ctx context.Context, scope string, orderedIDs []string) (err error) {
 	ctx, end := startServiceSpan(
 		ctx,
 		"TodoService.Reorder",
@@ -184,13 +211,17 @@ func (s *TodoService) Reorder(ctx context.Context, orderedIDs []string) (err err
 	)
 	defer func() { end(err) }()
 
+	cleanScope, err := validateTodoScope(scope)
+	if err != nil {
+		return err
+	}
 	all, err := s.todos.List(ctx)
 	if err != nil {
 		return err
 	}
 	pending := make(map[string]struct{}, len(all))
 	for _, todo := range all {
-		if !todo.Completed {
+		if !todo.Completed && todo.Scope == cleanScope {
 			pending[todo.ID] = struct{}{}
 		}
 	}
@@ -206,18 +237,18 @@ func (s *TodoService) Reorder(ctx context.Context, orderedIDs []string) (err err
 			return fmt.Errorf("%w: duplicate todo id %q", model.ErrValidation, id)
 		}
 		if _, ok := pending[id]; !ok {
-			return fmt.Errorf("%w: todo %q is not a pending todo", model.ErrValidation, id)
+			return fmt.Errorf("%w: todo %q is not a pending todo in scope %q", model.ErrValidation, id, cleanScope)
 		}
 		seen[id] = struct{}{}
 		normalized = append(normalized, id)
 	}
 	if len(seen) != len(pending) {
-		return fmt.Errorf("%w: reorder must include every pending todo", model.ErrValidation)
+		return fmt.Errorf("%w: reorder must include every pending todo in scope %q", model.ErrValidation, cleanScope)
 	}
 	if len(normalized) == 0 {
 		return nil
 	}
-	return s.todos.Reorder(ctx, normalized, s.now())
+	return s.todos.Reorder(ctx, cleanScope, normalized, s.now())
 }
 
 func (s *TodoService) Delete(ctx context.Context, id string) (err error) {
@@ -230,13 +261,17 @@ func (s *TodoService) Delete(ctx context.Context, id string) (err error) {
 	return s.todos.Delete(ctx, id)
 }
 
-func (s *TodoService) ClearCompleted(ctx context.Context) (removed int, err error) {
+func (s *TodoService) ClearCompleted(ctx context.Context, scope string) (removed int, err error) {
 	ctx, end := startServiceSpan(ctx, "TodoService.ClearCompleted")
 	defer func() {
 		end(err, attribute.Int("result.removed_count", removed))
 	}()
 
-	return s.todos.ClearCompleted(ctx)
+	cleanScope, err := validateTodoScope(scope)
+	if err != nil {
+		return 0, err
+	}
+	return s.todos.ClearCompleted(ctx, cleanScope)
 }
 
 func validateTodoTitle(raw string) (string, error) {
@@ -258,6 +293,40 @@ func validateTodoNote(raw string) (string, error) {
 	return trimmed, nil
 }
 
+func validateTodoScope(raw string) (model.TodoScope, error) {
+	switch scope := model.TodoScope(strings.TrimSpace(raw)); scope {
+	case model.TodoScopeShort, model.TodoScopeLong:
+		return scope, nil
+	default:
+		return "", fmt.Errorf("%w: todo scope must be short or long", model.ErrValidation)
+	}
+}
+
+func validateTodoDueDate(scope model.TodoScope, raw string) (*string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if scope == model.TodoScopeLong {
+		if trimmed != "" {
+			return nil, fmt.Errorf("%w: long-term todo does not accept a due date", model.ErrValidation)
+		}
+		return nil, nil
+	}
+	if trimmed == "" {
+		return nil, nil
+	}
+	parsed, err := time.Parse(todoDateLayout, trimmed)
+	if err != nil || parsed.Format(todoDateLayout) != trimmed {
+		return nil, fmt.Errorf("%w: due date must be a valid YYYY-MM-DD date", model.ErrValidation)
+	}
+	return &trimmed, nil
+}
+
+func todoScopeRank(scope model.TodoScope) int {
+	if scope == model.TodoScopeLong {
+		return 1
+	}
+	return 0
+}
+
 func sortTodosForDisplay(todos []model.Todo) {
 	slices.SortStableFunc(todos, func(a, b model.Todo) int {
 		if a.Completed != b.Completed {
@@ -265,6 +334,9 @@ func sortTodosForDisplay(todos []model.Todo) {
 				return -1
 			}
 			return 1
+		}
+		if c := cmp.Compare(todoScopeRank(a.Scope), todoScopeRank(b.Scope)); c != 0 {
+			return c
 		}
 		if !a.Completed {
 			if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {

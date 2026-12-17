@@ -10,7 +10,9 @@ import type {
 import type { BoardBridge } from "./bridge";
 import {
   nextPendingTopSortOrder,
+  normalizeTodoDueDate,
   normalizeTodoNote,
+  normalizeTodoScope,
   normalizeTodoTitle,
   sortTodos,
 } from "./todo-helpers";
@@ -645,16 +647,20 @@ export function createMockBridge(): BoardBridge {
     },
     todos: {
       list: async () => sortTodos(todos).map(cloneTodo),
-      create: async (title, note) => {
+      create: async (title, note, scope, dueDate) => {
         const cleanTitle = normalizeTodoTitle(title);
         const cleanNote = normalizeTodoNote(note);
+        const cleanScope = normalizeTodoScope(scope);
+        const cleanDueDate = normalizeTodoDueDate(cleanScope, dueDate);
         const now = nextTodoNow();
         const created: TodoItem = {
           id: nextId("todo"),
           title: cleanTitle,
           note: cleanNote,
+          scope: cleanScope,
+          dueDate: cleanDueDate,
           completed: false,
-          sortOrder: nextPendingTopSortOrder(todos),
+          sortOrder: nextPendingTopSortOrder(todos, cleanScope),
           createdAt: now,
           updatedAt: now,
           completedAt: null,
@@ -662,12 +668,19 @@ export function createMockBridge(): BoardBridge {
         todos.push(created);
         return cloneTodo(created);
       },
-      update: async (id, title, note) => {
+      update: async (id, title, note, scope, dueDate) => {
         const todo = findTodo(id);
         const cleanTitle = normalizeTodoTitle(title);
         const cleanNote = normalizeTodoNote(note);
+        const cleanScope = normalizeTodoScope(scope);
+        const cleanDueDate = normalizeTodoDueDate(cleanScope, dueDate);
+        if (todo.scope !== cleanScope && !todo.completed) {
+          todo.sortOrder = nextPendingTopSortOrder(todos, cleanScope);
+        }
         todo.title = cleanTitle;
         todo.note = cleanNote;
+        todo.scope = cleanScope;
+        todo.dueDate = cleanDueDate;
         todo.updatedAt = nextTodoNow();
         return cloneTodo(todo);
       },
@@ -684,14 +697,15 @@ export function createMockBridge(): BoardBridge {
         } else {
           todo.completed = false;
           todo.completedAt = null;
-          todo.sortOrder = nextPendingTopSortOrder(todos);
+          todo.sortOrder = nextPendingTopSortOrder(todos, todo.scope);
           todo.updatedAt = now;
         }
         return cloneTodo(todo);
       },
-      reorder: async (orderedIds) => {
+      reorder: async (scope, orderedIds) => {
+        const cleanScope = normalizeTodoScope(scope);
         const pendingIds = todos
-          .filter((item) => !item.completed)
+          .filter((item) => !item.completed && item.scope === cleanScope)
           .map((item) => item.id);
         const pendingSet = new Set(pendingIds);
         const seen = new Set<string>();
@@ -731,9 +745,12 @@ export function createMockBridge(): BoardBridge {
         const todo = findTodo(id);
         todos = todos.filter((item) => item.id !== todo.id);
       },
-      clearCompleted: async () => {
+      clearCompleted: async (scope) => {
+        const cleanScope = normalizeTodoScope(scope);
         const before = todos.length;
-        todos = todos.filter((item) => !item.completed);
+        todos = todos.filter(
+          (item) => !(item.completed && item.scope === cleanScope),
+        );
         return before - todos.length;
       },
     },

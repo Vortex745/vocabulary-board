@@ -34,7 +34,7 @@ function PasswordField({
   hideToggle?: boolean;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-stack-sm">
       <label htmlFor={id} className="app-field-label">
         {label}
       </label>
@@ -112,7 +112,7 @@ function SetupVaultBody({
   const loading = buttonState === "loading";
 
   return (
-    <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
+    <form onSubmit={(event) => void handleSubmit(event)} className="space-y-stack-lg">
       <Alert color="warning" title="主密码不可找回" />
 
       <PasswordField
@@ -148,13 +148,13 @@ function SetupVaultBody({
       {error ? (
         <p
           role="alert"
-          className="rounded-2xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs text-destructive"
+          className="rounded-2xl border border-destructive/30 bg-destructive/10 px-inset-lg py-inset-sm text-xs text-destructive"
         >
           {error}
         </p>
       ) : null}
 
-      <div className="flex items-center justify-end gap-2 pt-1">
+      <div className="flex items-center justify-end gap-inline-sm pt-inset-xs">
         <Button
           type="button"
           variant="secondary"
@@ -252,7 +252,7 @@ function UnlockVaultBody({
   const loading = buttonState === "loading";
 
   return (
-    <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
+    <form onSubmit={(event) => void handleSubmit(event)} className="space-y-stack-lg">
       <PasswordField
         id="vault-unlock-password"
         label="主密码"
@@ -271,13 +271,13 @@ function UnlockVaultBody({
       {error ? (
         <p
           role="alert"
-          className="rounded-2xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs text-destructive"
+          className="rounded-2xl border border-destructive/30 bg-destructive/10 px-inset-lg py-inset-sm text-xs text-destructive"
         >
           {error}
         </p>
       ) : null}
 
-      <div className="flex items-center justify-between gap-2 pt-1">
+      <div className="flex items-center justify-between gap-inline-sm pt-inset-xs">
         <Button
           type="button"
           variant="ghost"
@@ -291,7 +291,7 @@ function UnlockVaultBody({
           忘记密码
         </Button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-inline-sm">
           <Button
             type="button"
             variant="secondary"
@@ -398,7 +398,7 @@ function ChangePasswordBody({
   const loading = buttonState === "loading";
 
   return (
-    <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
+    <form onSubmit={(event) => void handleSubmit(event)} className="space-y-stack-lg">
       <Input
         ref={oldInputRef}
         label="原密码"
@@ -439,13 +439,13 @@ function ChangePasswordBody({
       {error ? (
         <p
           role="alert"
-          className="rounded-2xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs text-destructive"
+          className="rounded-2xl border border-destructive/30 bg-destructive/10 px-inset-lg py-inset-sm text-xs text-destructive"
         >
           {error}
         </p>
       ) : null}
 
-      <div className="flex items-center justify-end gap-2 pt-1">
+      <div className="flex items-center justify-end gap-inline-sm pt-inset-xs">
         <Button
           type="button"
           variant="secondary"
@@ -541,7 +541,7 @@ function ResetVaultBody({
   const loading = buttonState === "loading";
 
   return (
-    <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
+    <form onSubmit={(event) => void handleSubmit(event)} className="space-y-stack-lg">
       <Alert color="danger" title="将永久清空全部私密数据" />
 
       <Input
@@ -559,13 +559,13 @@ function ResetVaultBody({
       {error ? (
         <p
           role="alert"
-          className="rounded-2xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs text-destructive"
+          className="rounded-2xl border border-destructive/30 bg-destructive/10 px-inset-lg py-inset-sm text-xs text-destructive"
         >
           {error}
         </p>
       ) : null}
 
-      <div className="flex items-center justify-end gap-2 pt-1">
+      <div className="flex items-center justify-end gap-inline-sm pt-inset-xs">
         <Button
           type="button"
           variant="secondary"

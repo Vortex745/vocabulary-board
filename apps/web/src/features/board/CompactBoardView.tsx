@@ -92,11 +92,11 @@ export function CompactBoardView({
     <>
       <header
         className={cn(
-          "flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border pl-3",
-          showWindowControls ? "wails-drag pr-0" : "pr-3",
+          "flex h-11 shrink-0 items-center justify-between gap-inline-sm border-b border-border pl-inset-md",
+          showWindowControls ? "wails-drag pr-0" : "pr-inset-md",
         )}
       >
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-inline-sm">
           {activeSpace === "vault" ? (
             <IconLock size={14} className="shrink-0 text-success" />
           ) : null}
@@ -108,8 +108,8 @@ export function CompactBoardView({
         <div className="flex h-full shrink-0 items-center">
           <div
             className={cn(
-              "wails-no-drag flex items-center gap-1",
-              showWindowControls && "pr-1",
+              "wails-no-drag flex items-center gap-inline-xs",
+              showWindowControls && "pr-inset-xs",
             )}
           >
             <Tooltip
@@ -147,7 +147,7 @@ export function CompactBoardView({
       <div
         role="region"
         aria-label="看板提示词列表"
-        className="scrollbar-hide min-h-0 flex-1 overflow-y-auto p-2.5"
+        className="scrollbar-hide min-h-0 flex-1 overflow-y-auto p-inset-md"
       >
         <AnimatePresence mode="wait" initial={false}>
           {loading ? (
@@ -162,7 +162,7 @@ export function CompactBoardView({
               }}
               aria-busy="true"
               aria-label="加载中"
-              className="space-y-2"
+              className="space-y-stack-sm"
             >
               {[0, 1, 2, 3].map((item) => (
                 <Skeleton key={item} variant="rect" height={64} />
@@ -178,7 +178,7 @@ export function CompactBoardView({
                 duration: motionTokens.duration.standard,
                 ease: [...motionTokens.ease.enter],
               }}
-              className="flex h-full flex-col items-center justify-center px-4 text-center"
+              className="flex h-full flex-col items-center justify-center px-inset-lg text-center"
             >
               <EmptyState
                 type="no-data"
@@ -200,7 +200,7 @@ export function CompactBoardView({
                 }}
                 role="list"
                 aria-label="看板提示词列表"
-                className="space-y-2"
+                className="space-y-stack-sm"
               >
                 <AnimatePresence mode="popLayout" initial={animateEntrance}>
                   {prompts.map((prompt, index) => {
@@ -260,7 +260,7 @@ export function CompactBoardView({
                             onClick={() => void handleCopyItem(prompt)}
                             className="block min-w-0 w-full text-left outline-none focus-visible:ring-2 focus-visible:ring-accent"
                           >
-                            <span className="flex items-center justify-between gap-2">
+                            <span className="flex items-center justify-between gap-inline-sm">
                               <span className="block min-w-0 truncate text-sm font-medium text-foreground">
                                 {prompt.title}
                               </span>
@@ -299,7 +299,7 @@ export function CompactBoardView({
                               </AnimatePresence>
                             </span>
 
-                            <span className="mt-1 line-clamp-2 block break-words text-xs leading-relaxed text-muted-foreground">
+                            <span className="mt-stack-xs line-clamp-2 block break-words text-xs leading-relaxed text-muted-foreground">
                               {prompt.content}
                             </span>
                           </button>
@@ -318,7 +318,7 @@ export function CompactBoardView({
 
   if (isPreviewMode) {
     return (
-      <div className="flex min-h-screen w-full items-center justify-center bg-card p-4 text-foreground">
+      <div className="flex min-h-screen w-full items-center justify-center bg-card p-inset-lg text-foreground">
         <div
           style={{ resize: pinned ? "none" : "both" }}
           className="flex h-[513px] w-[315px] min-h-[360px] min-w-[260px] max-h-[calc(100vh-2rem)] max-w-full flex-col overflow-hidden rounded-2xl border border-border-strong bg-background shadow-[0_8px_24px_-8px_rgb(0_0_0/0.16)]"

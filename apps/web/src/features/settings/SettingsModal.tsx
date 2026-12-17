@@ -94,8 +94,8 @@ function SettingsModalBody({
   };
 
   return (
-    <div className="space-y-5">
-      <section className="space-y-2.5">
+    <div className="space-y-section">
+      <section className="space-y-stack-sm">
         <h3 className="text-xs font-medium text-muted-foreground">主题</h3>
         <div role="group" aria-label="主题">
           <SegmentedControl
@@ -112,20 +112,20 @@ function SettingsModalBody({
         </div>
       </section>
 
-      <section className="space-y-3 border-t border-border pt-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+      <section className="space-y-stack-md border-t border-border pt-inset-lg">
+        <div className="flex items-center justify-between gap-inline-sm">
+          <div className="flex items-center gap-inline-sm">
             <IconTerminal2 size={14} className="text-muted-foreground" />
             <h3 className="text-xs font-medium text-muted-foreground">
               快捷键
             </h3>
           </div>
-          <span className="rounded-full bg-muted px-2.5 py-0.5 font-mono text-[11px] font-medium text-foreground">
+          <span className="rounded-full bg-muted px-inset-md py-inset-xs font-mono text-[11px] font-medium text-foreground">
             {settings.globalHotkey}
           </span>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-inline-sm">
           {PRESET_HOTKEYS.map((preset) => {
             const active =
               hotkeyDraft.trim().toLowerCase() === preset.toLowerCase();
@@ -147,7 +147,7 @@ function SettingsModalBody({
           })}
         </div>
 
-        <div className="flex items-start gap-2">
+        <div className="flex items-start gap-inline-sm">
           <div className="min-w-0 flex-1">
             <Input
               aria-label="自定义快捷键"
@@ -189,14 +189,14 @@ function SettingsModalBody({
         {settings.hotkeyError ? (
           <p
             role="alert"
-            className="rounded-2xl border border-warning/30 bg-warning/10 px-3.5 py-2 text-xs text-warning"
+            className="rounded-2xl border border-warning/30 bg-warning/10 px-inset-lg py-inset-sm text-xs text-warning"
           >
             快捷键冲突：{settings.hotkeyError}
           </p>
         ) : null}
       </section>
 
-      <section className="flex items-center justify-between gap-4 border-t border-border pt-4">
+      <section className="flex items-center justify-between gap-inline-lg border-t border-border pt-inset-lg">
         <span className="text-sm font-medium text-foreground">
           复制后隐藏窗口
         </span>
@@ -211,8 +211,8 @@ function SettingsModalBody({
         />
       </section>
 
-      <section className="space-y-2.5 border-t border-border pt-4">
-        <div className="flex items-center justify-between gap-2">
+      <section className="space-y-stack-sm border-t border-border pt-inset-lg">
+        <div className="flex items-center justify-between gap-inline-sm">
           <h3 className="text-xs font-medium text-muted-foreground">
             数据目录
           </h3>
@@ -227,7 +227,7 @@ function SettingsModalBody({
             打开
           </Button>
         </div>
-        <div className="rounded-2xl border border-border bg-card px-3.5 py-2.5 font-mono text-xs break-all text-foreground">
+        <div className="rounded-2xl border border-border bg-card px-inset-lg py-inset-md font-mono text-xs break-all text-foreground">
           {settings.dataDir || "未配置"}
         </div>
       </section>

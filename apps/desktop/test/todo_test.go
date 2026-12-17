@@ -145,22 +145,22 @@ func TestTodoLegacyDatabaseUpgradeAndReopenPersistence(t *testing.T) {
 		t.Fatalf("expected fresh todo list on upgraded db, got %+v (%v)", list, listErr)
 	}
 
-	first, err := todoSvc.Create(ctx, "  第一条  ", "备注一\n第二行")
+	first, err := todoSvc.Create(ctx, "  第一条  ", "备注一\n第二行", "short", "2026-12-18")
 	if err != nil {
 		_ = store.Close()
 		t.Fatalf("create first todo on upgraded db: %v", err)
 	}
-	second, err := todoSvc.Create(ctx, "第二条", "")
+	second, err := todoSvc.Create(ctx, "第二条", "", "short", "")
 	if err != nil {
 		_ = store.Close()
 		t.Fatalf("create second todo: %v", err)
 	}
-	third, err := todoSvc.Create(ctx, "第三条", "")
+	third, err := todoSvc.Create(ctx, "第三条", "", "short", "")
 	if err != nil {
 		_ = store.Close()
 		t.Fatalf("create third todo: %v", err)
 	}
-	if err := todoSvc.Reorder(ctx, []string{first.ID, third.ID, second.ID}); err != nil {
+	if err := todoSvc.Reorder(ctx, "short", []string{first.ID, third.ID, second.ID}); err != nil {
 		_ = store.Close()
 		t.Fatalf("reorder todos: %v", err)
 	}
@@ -199,9 +199,13 @@ func TestTodoLegacyDatabaseUpgradeAndReopenPersistence(t *testing.T) {
 	for i := range beforeClose {
 		got, want := afterReopen[i], beforeClose[i]
 		if got.ID != want.ID || got.Title != want.Title || got.Note != want.Note ||
-			got.Completed != want.Completed || got.SortOrder != want.SortOrder ||
+			got.Scope != want.Scope || got.Completed != want.Completed || got.SortOrder != want.SortOrder ||
 			got.CreatedAt != want.CreatedAt || got.UpdatedAt != want.UpdatedAt {
 			t.Fatalf("todo mismatch at %d after reopen: got %+v want %+v", i, got, want)
+		}
+		if (got.DueDate == nil) != (want.DueDate == nil) ||
+			(got.DueDate != nil && *got.DueDate != *want.DueDate) {
+			t.Fatalf("dueDate mismatch at %d after reopen: got %v want %v", i, got.DueDate, want.DueDate)
 		}
 		if (got.CompletedAt == nil) != (want.CompletedAt == nil) ||
 			(got.CompletedAt != nil && *got.CompletedAt != *want.CompletedAt) {
@@ -232,6 +236,112 @@ func TestTodoLegacyDatabaseUpgradeAndReopenPersistence(t *testing.T) {
 	}
 	if _, err := freshStore.DB().Exec(`SELECT id, completed FROM todos LIMIT 1`); err != nil {
 		t.Fatalf("expected todos table on fresh db: %v", err)
+	}
+}
+
+const legacyTodoTableSQL = `
+CREATE TABLE todos (
+	id TEXT PRIMARY KEY,
+	title TEXT NOT NULL,
+	note TEXT NOT NULL DEFAULT '',
+	completed INTEGER NOT NULL DEFAULT 0,
+	sort_order INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	completed_at TEXT
+);
+
+INSERT INTO todos (id, title, note, completed, sort_order, created_at, updated_at, completed_at)
+VALUES ('legacy-todo', '旧待办', '旧备注', 0, 0, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z', NULL);
+`
+
+func TestTodoScopeMigrationPreservesLegacyTodos(t *testing.T) {
+	ctx := t.Context()
+	dbPath := filepath.Join(t.TempDir(), "prompts.db")
+
+	legacyDB, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("open legacy db: %v", err)
+	}
+	if _, err := legacyDB.Exec(legacySchemaSQL + legacyTodoTableSQL); err != nil {
+		_ = legacyDB.Close()
+		t.Fatalf("create legacy todos schema: %v", err)
+	}
+	if err := legacyDB.Close(); err != nil {
+		t.Fatalf("close legacy db: %v", err)
+	}
+
+	store, err := repo.Open(dbPath)
+	if err != nil {
+		t.Fatalf("open upgraded store: %v", err)
+	}
+
+	var scope string
+	var dueDate sql.NullString
+	if err := store.DB().QueryRow(`SELECT scope, due_date FROM todos WHERE id = 'legacy-todo'`).Scan(&scope, &dueDate); err != nil {
+		_ = store.Close()
+		t.Fatalf("read legacy todo after migration: %v", err)
+	}
+	if scope != "short" || dueDate.Valid {
+		_ = store.Close()
+		t.Fatalf("expected legacy todo defaulted to short with null due_date, got scope=%q dueDate=%v", scope, dueDate)
+	}
+
+	svc := service.NewTodoService(repo.NewTodoRepo(store))
+	list, err := svc.List(ctx)
+	if err != nil || len(list) != 1 {
+		_ = store.Close()
+		t.Fatalf("expected 1 legacy todo after migration, got %+v (%v)", list, err)
+	}
+	if list[0].ID != "legacy-todo" || list[0].Title != "旧待办" || list[0].Note != "旧备注" ||
+		list[0].Scope != "short" || list[0].DueDate != nil {
+		_ = store.Close()
+		t.Fatalf("legacy todo data unexpected after migration: %+v", list[0])
+	}
+
+	longTodo, err := svc.Create(ctx, "长期目标", "", "long", "")
+	if err != nil {
+		_ = store.Close()
+		t.Fatalf("create long todo on upgraded db: %v", err)
+	}
+	// Converting the legacy todo to long must clear any due date and persist.
+	withDate, err := svc.Update(ctx, "legacy-todo", "旧待办", "旧备注", "short", "2026-12-25")
+	if err != nil || withDate.DueDate == nil || *withDate.DueDate != "2026-12-25" {
+		_ = store.Close()
+		t.Fatalf("set due date on legacy todo: %+v (%v)", withDate, err)
+	}
+	updated, err := svc.Update(ctx, "legacy-todo", "旧待办", "旧备注", "long", "")
+	if err != nil {
+		_ = store.Close()
+		t.Fatalf("update legacy todo scope: %v", err)
+	}
+	if updated.Scope != "long" || updated.DueDate != nil {
+		_ = store.Close()
+		t.Fatalf("expected converted legacy todo in long scope without due date, got %+v", updated)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatalf("close upgraded store: %v", err)
+	}
+
+	reopened, err := repo.Open(dbPath)
+	if err != nil {
+		t.Fatalf("reopen upgraded store: %v", err)
+	}
+	defer func() { _ = reopened.Close() }()
+	reopenedList, err := service.NewTodoService(repo.NewTodoRepo(reopened)).List(ctx)
+	if err != nil {
+		t.Fatalf("list reopened todos: %v", err)
+	}
+	if len(reopenedList) != 2 {
+		t.Fatalf("expected 2 todos after reopen, got %+v", reopenedList)
+	}
+	for _, item := range reopenedList {
+		if item.Scope != "long" || item.DueDate != nil {
+			t.Fatalf("expected persisted long scope without due date, got %+v", item)
+		}
+	}
+	if reopenedList[0].ID != longTodo.ID && reopenedList[1].ID != longTodo.ID {
+		t.Fatalf("expected created long todo persisted, got %+v", reopenedList)
 	}
 }
 
@@ -278,18 +388,18 @@ func TestTodoTelemetryTempDataDirLogsOperationsWithoutPayloads(t *testing.T) {
 	if list, err := svc.List(ctx); err != nil || len(list) != 0 {
 		t.Fatalf("list empty todos: %v (%v)", list, err)
 	}
-	first, err := svc.Create(ctx, secretTitle, secretNote)
+	first, err := svc.Create(ctx, secretTitle, secretNote, "short", "2026-12-18")
 	if err != nil {
 		t.Fatalf("create first todo: %v", err)
 	}
-	second, err := svc.Create(ctx, "second", "")
+	second, err := svc.Create(ctx, "second", "", "short", "")
 	if err != nil {
 		t.Fatalf("create second todo: %v", err)
 	}
-	if _, err := svc.Update(ctx, second.ID, secretUpdated, secretNewNote); err != nil {
+	if _, err := svc.Update(ctx, second.ID, secretUpdated, secretNewNote, "short", ""); err != nil {
 		t.Fatalf("update second todo: %v", err)
 	}
-	if err := svc.Reorder(ctx, []string{second.ID, first.ID}); err != nil {
+	if err := svc.Reorder(ctx, "short", []string{second.ID, first.ID}); err != nil {
 		t.Fatalf("reorder todos: %v", err)
 	}
 	if _, err := svc.SetCompleted(ctx, first.ID, true); err != nil {
@@ -307,12 +417,12 @@ func TestTodoTelemetryTempDataDirLogsOperationsWithoutPayloads(t *testing.T) {
 	if err := svc.Delete(ctx, first.ID); err != nil {
 		t.Fatalf("delete first todo: %v", err)
 	}
-	removed, err := svc.ClearCompleted(ctx)
+	removed, err := svc.ClearCompleted(ctx, "short")
 	if err != nil || removed != 1 {
 		t.Fatalf("clear completed: removed=%d err=%v", removed, err)
 	}
 	// Validation failure path with sentinel payload must also stay redacted.
-	if _, err := svc.Create(ctx, secretTooLongTag+strings.Repeat("x", service.MaxTodoTitleRunes), secretNote); err == nil {
+	if _, err := svc.Create(ctx, secretTooLongTag+strings.Repeat("x", service.MaxTodoTitleRunes), secretNote, "short", ""); err == nil {
 		t.Fatal("expected overlong title validation error")
 	}
 	if err := store.Close(); err != nil {

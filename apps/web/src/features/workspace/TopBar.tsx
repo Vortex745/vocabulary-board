@@ -105,7 +105,7 @@ export function TopBar({
   };
 
   const brand = (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className="flex min-w-0 items-center gap-inline-sm">
       <Tooltip title="导航" pointer="bottom-center">
         <IconButton
           icon={IconMenu2}
@@ -117,7 +117,7 @@ export function TopBar({
         />
       </Tooltip>
 
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-inline-sm">
         <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground text-background">
           <IconStack2 size={15} />
         </span>
@@ -186,11 +186,11 @@ export function TopBar({
   );
 
   const rightSlot = (
-    <div className="flex h-full min-w-0 flex-1 items-center justify-end gap-2">
+    <div className="flex h-full min-w-0 flex-1 items-center justify-end gap-inline-sm">
       {!isTodoView ? (
         <div className="wails-no-drag min-w-0 flex-1 md:max-w-md">
           <div className="app-search-field">
-            <span className="shrink-0 pl-3 text-muted-foreground">
+            <span className="shrink-0 pl-inset-md text-muted-foreground">
               <IconSearch size={16} />
             </span>
             <Input
@@ -230,8 +230,8 @@ export function TopBar({
 
       <div
         className={cn(
-          "wails-no-drag flex shrink-0 items-center gap-1",
-          showWindowControls && "pr-1",
+          "wails-no-drag flex shrink-0 items-center gap-inline-xs",
+          showWindowControls && "pr-inset-xs",
         )}
       >
         {!isTodoView ? (

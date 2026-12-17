@@ -8,6 +8,7 @@ import type {
   SpaceKind,
   TagItem,
   TodoItem,
+  TodoScope,
   UpdatePromptInput,
   VaultAuthResult,
   VaultStatus,
@@ -62,12 +63,23 @@ export interface BoardBridge {
   };
   todos: {
     list: () => Promise<TodoItem[]>;
-    create: (title: string, note: string) => Promise<TodoItem>;
-    update: (id: string, title: string, note: string) => Promise<TodoItem>;
+    create: (
+      title: string,
+      note: string,
+      scope: TodoScope,
+      dueDate: string | null,
+    ) => Promise<TodoItem>;
+    update: (
+      id: string,
+      title: string,
+      note: string,
+      scope: TodoScope,
+      dueDate: string | null,
+    ) => Promise<TodoItem>;
     setCompleted: (id: string, completed: boolean) => Promise<TodoItem>;
-    reorder: (orderedIds: string[]) => Promise<void>;
+    reorder: (scope: TodoScope, orderedIds: string[]) => Promise<void>;
     delete: (id: string) => Promise<void>;
-    clearCompleted: () => Promise<number>;
+    clearCompleted: (scope: TodoScope) => Promise<number>;
   };
   window: {
     getState: () => Promise<WindowState>;
@@ -221,16 +233,32 @@ function createWailsBridge(): BoardBridge {
     todos: {
       list: async () =>
         (await callService<TodoItem[] | null>("TodoService", "List")) ?? [],
-      create: (title, note) => callService<TodoItem>("TodoService", "Create", title, note),
-      update: (id, title, note) =>
-        callService<TodoItem>("TodoService", "Update", id, title, note),
+      create: (title, note, scope, dueDate) =>
+        callService<TodoItem>(
+          "TodoService",
+          "Create",
+          title,
+          note,
+          scope,
+          dueDate ?? "",
+        ),
+      update: (id, title, note, scope, dueDate) =>
+        callService<TodoItem>(
+          "TodoService",
+          "Update",
+          id,
+          title,
+          note,
+          scope,
+          dueDate ?? "",
+        ),
       setCompleted: (id, completed) =>
         callService<TodoItem>("TodoService", "SetCompleted", id, completed),
-      reorder: (orderedIds) =>
-        callService<void>("TodoService", "Reorder", orderedIds),
+      reorder: (scope, orderedIds) =>
+        callService<void>("TodoService", "Reorder", scope, orderedIds),
       delete: (id) => callService<void>("TodoService", "Delete", id),
-      clearCompleted: async () =>
-        Number(await callService<number>("TodoService", "ClearCompleted")) || 0,
+      clearCompleted: async (scope) =>
+        Number(await callService<number>("TodoService", "ClearCompleted", scope)) || 0,
     },
     window: {
       getState: () => callService<WindowState>("WindowService", "GetState"),

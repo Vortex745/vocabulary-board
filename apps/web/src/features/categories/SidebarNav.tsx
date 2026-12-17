@@ -200,8 +200,8 @@ export function SidebarNav({
 
   return (
     <Sidebar className="app-sidebar">
-      <div className="scrollbar-hide min-h-0 flex-1 space-y-5 overflow-y-auto">
-        <nav aria-label="视图" className="space-y-0.5">
+      <div className="scrollbar-hide min-h-0 flex-1 space-y-section overflow-y-auto">
+        <nav aria-label="视图" className="space-y-stack-xs">
           {quickViews.map((item) => (
             <SidebarItem
               key={item.key}
@@ -215,8 +215,8 @@ export function SidebarNav({
           ))}
         </nav>
 
-        <section aria-label="分类" className="space-y-1.5">
-          <div className="flex items-center justify-between px-3">
+        <section aria-label="分类" className="space-y-stack-sm">
+          <div className="flex items-center justify-between px-inset-md">
             <h2 className="text-xs font-medium text-muted-foreground">分类</h2>
             <Tooltip title="新建分类" pointer="center-right">
               <IconButton
@@ -257,7 +257,7 @@ export function SidebarNav({
               >
                 <form
                   onSubmit={(event) => void handleAddSubmit(event)}
-                  className="flex items-start gap-1 px-1"
+                  className="flex items-start gap-inline-xs px-inset-xs"
                 >
                   <div className="min-w-0 flex-1">
                     <Input
@@ -304,7 +304,7 @@ export function SidebarNav({
             ) : null}
           </AnimatePresence>
 
-          <div className="space-y-0.5">
+          <div className="space-y-stack-xs">
             <SidebarItem
               icon={IconFolderOpen}
               label="未分类"
@@ -327,7 +327,7 @@ export function SidebarNav({
                     layout={reduced ? false : "position"}
                     transition={motionTokens.spring.morph}
                     onSubmit={(event) => void handleRenameSubmit(event, category.id)}
-                    className="flex items-start gap-1 px-1"
+                    className="flex items-start gap-inline-xs px-inset-xs"
                   >
                     <div className="min-w-0 flex-1">
                       <Input
@@ -428,7 +428,7 @@ export function SidebarNav({
                 >
                   <div
                     className={cn(
-                      "relative isolate flex h-9 items-center justify-between gap-1 rounded-lg px-1 transition-colors",
+                      "relative isolate flex h-9 items-center justify-between gap-inline-xs rounded-lg px-inset-xs transition-colors",
                       !isSelected && "hover:bg-card/60",
                     )}
                   >
@@ -449,7 +449,7 @@ export function SidebarNav({
                       }
                       aria-current={isSelected ? "page" : undefined}
                       className={cn(
-                        "flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                        "flex h-full min-w-0 flex-1 items-center gap-inline-sm rounded-lg px-inset-sm text-left text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent",
                         isSelected
                           ? "text-foreground"
                           : "text-muted-foreground group-hover:text-foreground",
@@ -459,16 +459,16 @@ export function SidebarNav({
                       <span className="truncate">{category.name}</span>
                     </button>
 
-                    <span className="shrink-0 pr-2 text-xs font-medium tabular-nums text-muted-foreground transition-opacity duration-150 md:group-hover:opacity-0 md:group-focus-within:opacity-0">
+                    <span className="shrink-0 pr-inset-sm text-xs font-medium tabular-nums text-muted-foreground transition-opacity duration-150 md:group-hover:opacity-0 md:group-focus-within:opacity-0">
                       {count}
                     </span>
 
-                    <div className="pointer-events-none absolute right-1 top-1/2 z-10 hidden -translate-y-1/2 translate-x-1 items-center gap-0.5 rounded-lg border border-border bg-background px-0.5 opacity-0 transition-[opacity,transform] duration-150 ease-out md:flex md:group-hover:pointer-events-auto md:group-hover:translate-x-0 md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:translate-x-0 md:group-focus-within:opacity-100">
+                    <div className="pointer-events-none absolute right-1 top-1/2 z-10 hidden -translate-y-1/2 translate-x-1 items-center gap-inline-xs rounded-lg border border-border bg-background px-inset-xs opacity-0 transition-[opacity,transform] duration-150 ease-out md:flex md:group-hover:pointer-events-auto md:group-hover:translate-x-0 md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:translate-x-0 md:group-focus-within:opacity-100">
                       {actionButtons}
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-end gap-0.5 px-1.5 pt-1 md:hidden">
+                  <div className="flex items-center justify-end gap-inline-xs px-inset-sm pt-inset-xs md:hidden">
                     {actionButtons}
                   </div>
                 </motion.div>
@@ -478,7 +478,7 @@ export function SidebarNav({
         </section>
       </div>
 
-      <div className="shrink-0 pt-2">
+      <div className="shrink-0 pt-inset-sm">
         <AnimatePresence mode="wait" initial={false}>
           {vaultFooterState === "setup" ? (
             <motion.div
@@ -490,9 +490,9 @@ export function SidebarNav({
                 duration: motionTokens.duration.fast,
                 ease: [...motionTokens.ease.standard],
               }}
-              className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background p-3"
+              className="flex items-center justify-between gap-inline-sm rounded-xl border border-border bg-background p-inset-md"
             >
-              <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+              <span className="inline-flex min-w-0 items-center gap-inline-sm text-sm font-medium text-foreground">
                 <IconLock size={16} className="shrink-0 text-muted-foreground" />
                 <span className="truncate">私密空间</span>
               </span>
@@ -517,9 +517,9 @@ export function SidebarNav({
                 duration: motionTokens.duration.fast,
                 ease: [...motionTokens.ease.standard],
               }}
-              className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background p-3"
+              className="flex items-center justify-between gap-inline-sm rounded-xl border border-border bg-background p-inset-md"
             >
-              <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+              <span className="inline-flex min-w-0 items-center gap-inline-sm text-sm font-medium text-foreground">
                 <IconLock size={16} className="shrink-0 text-warning" />
                 <span className="truncate">私密空间</span>
               </span>
@@ -545,14 +545,14 @@ export function SidebarNav({
                 duration: motionTokens.duration.fast,
                 ease: [...motionTokens.ease.standard],
               }}
-              className="space-y-2.5 rounded-xl border border-border bg-background p-3"
+              className="space-y-stack-md rounded-xl border border-border bg-background p-inset-md"
             >
-              <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <div className="flex items-center gap-inline-sm text-sm font-medium text-foreground">
                 <IconShieldCheck size={16} className="shrink-0 text-success" />
                 <span className="truncate">私密空间</span>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-inline-sm">
                 <Button
                   variant={activeSpace === "vault" ? "secondary" : "primary"}
                   size="sm"

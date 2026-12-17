@@ -34,7 +34,7 @@ export function WindowControls({
     >
       <span
         aria-hidden="true"
-        className="my-auto mr-0.5 h-4 w-px shrink-0 bg-border"
+        className="my-auto mr-inline-xs h-4 w-px shrink-0 bg-border"
       />
 
       {mode === "workspace" ? (

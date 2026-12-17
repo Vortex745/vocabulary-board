@@ -448,7 +448,7 @@ function PromptEditorBody({
       className="flex min-h-0 flex-1 flex-col"
     >
       {space === "vault" ? (
-        <div className="mb-3">
+        <div className="mb-stack-md">
           <Badge variant="success" leftIcon={<IconLock size={12} />}>
             私密
           </Badge>
@@ -458,7 +458,7 @@ function PromptEditorBody({
       <div
         role="region"
         aria-label="提示词内容"
-        className="scrollbar-hide -mx-1 min-h-0 max-h-[62vh] space-y-4 overflow-y-auto px-1 py-0.5"
+        className="scrollbar-hide -mx-inline-xs min-h-0 max-h-[62vh] space-y-stack-lg overflow-y-auto px-inset-xs py-inset-xs"
       >
         <Input
           label="标题"
@@ -475,7 +475,7 @@ function PromptEditorBody({
           placeholder="标题"
         />
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end">
+        <div className="grid grid-cols-1 gap-gutter sm:grid-cols-2 sm:items-end">
           <Select
             id="prompt-editor-category"
             label="分类"
@@ -492,7 +492,7 @@ function PromptEditorBody({
             ]}
           />
 
-          <div className="flex h-10 items-center justify-between rounded-full border border-border bg-background px-4">
+          <div className="flex h-10 items-center justify-between rounded-full border border-border bg-background px-inset-lg">
             <span className="text-sm font-medium text-foreground">加入看板</span>
             <Switch
               checked={inBoard}
@@ -506,8 +506,8 @@ function PromptEditorBody({
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between px-1">
+        <div className="space-y-stack-sm">
+          <div className="flex items-center justify-between px-inset-xs">
             <label
               htmlFor="prompt-editor-tag-input"
               className="text-xs font-medium text-foreground"
@@ -521,7 +521,7 @@ function PromptEditorBody({
             ) : null}
           </div>
 
-          <div className="flex items-start gap-2">
+          <div className="flex items-start gap-inline-sm">
             <div className="min-w-0 flex-1">
               <Input
                 id="prompt-editor-tag-input"
@@ -552,7 +552,7 @@ function PromptEditorBody({
           </div>
 
           {hasTagChips ? (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-inline-sm">
               <AnimatePresence mode="popLayout" initial={false}>
                 {customTags.map((tagItem) => {
                   const isRenaming = renamingTagId === tagItem.id;
@@ -584,7 +584,7 @@ function PromptEditorBody({
                             cancelRenameTag();
                           }
                         }}
-                        className="inline-flex h-8 items-center gap-1 rounded-full border border-border-strong bg-background pl-2.5 pr-1"
+                        className="inline-flex h-8 items-center gap-inline-xs rounded-full border border-border-strong bg-background pl-inset-md pr-inset-xs"
                       >
                         <input
                           ref={renameTagInputRef}
@@ -651,7 +651,7 @@ function PromptEditorBody({
                           : motionTokens.spring.snappy
                       }
                       className={cn(
-                        "inline-flex h-8 items-center gap-0.5 rounded-full border pl-2.5 pr-1 text-xs font-medium transition-colors",
+                        "inline-flex h-8 items-center gap-inline-xs rounded-full border pl-inset-md pr-inset-xs text-xs font-medium transition-colors",
                         selected
                           ? "border-primary bg-primary text-primary-foreground"
                           : "border-border bg-background text-foreground hover:border-border-strong hover:bg-card",
@@ -662,7 +662,7 @@ function PromptEditorBody({
                         aria-pressed={selected}
                         disabled={tagBusy}
                         onClick={() => handleToggleTag(tagItem.name)}
-                        className="inline-flex h-full items-center pr-1 outline-none focus-visible:underline"
+                        className="inline-flex h-full items-center pr-inset-xs outline-none focus-visible:underline"
                       >
                         #{tagItem.name}
                       </button>
@@ -716,7 +716,7 @@ function PromptEditorBody({
                     transition={
                       reduced ? { duration: 0.1 } : motionTokens.spring.snappy
                     }
-                    className="inline-flex h-8 items-center gap-1 rounded-full border border-primary bg-primary pl-2.5 pr-1.5 text-xs font-medium text-primary-foreground"
+                    className="inline-flex h-8 items-center gap-inline-xs rounded-full border border-primary bg-primary pl-inset-md pr-inset-sm text-xs font-medium text-primary-foreground"
                   >
                     <span>#{tag}</span>
                     <button
@@ -743,7 +743,7 @@ function PromptEditorBody({
                 animate={{ opacity: 1, y: 0 }}
                 exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
                 transition={{ duration: motionTokens.duration.fast }}
-                className="px-1 text-xs text-destructive"
+                className="px-inset-xs text-xs text-destructive"
               >
                 {tagError}
               </motion.p>
@@ -751,8 +751,8 @@ function PromptEditorBody({
           </AnimatePresence>
         </div>
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between px-1">
+        <div className="space-y-stack-sm">
+          <div className="flex items-center justify-between px-inset-xs">
             <label
               htmlFor="prompt-editor-content"
               className="text-xs font-medium text-foreground"
@@ -791,7 +791,7 @@ function PromptEditorBody({
                 animate={{ opacity: 1, y: 0 }}
                 exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
                 transition={{ duration: motionTokens.duration.fast }}
-                className="px-1 text-xs text-destructive"
+                className="px-inset-xs text-xs text-destructive"
               >
                 {contentError}
               </motion.p>
@@ -808,7 +808,7 @@ function PromptEditorBody({
               animate={{ opacity: 1, y: 0 }}
               exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
               transition={{ duration: motionTokens.duration.fast }}
-              className="rounded-2xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs text-destructive"
+              className="rounded-2xl border border-destructive/30 bg-destructive/10 px-inset-lg py-inset-sm text-xs text-destructive"
             >
               {formError}
             </motion.p>
@@ -816,8 +816,8 @@ function PromptEditorBody({
         </AnimatePresence>
       </div>
 
-      <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="mt-stack-lg flex shrink-0 flex-wrap items-center justify-between gap-inline-sm border-t border-border pt-inset-lg">
+        <div className="flex flex-wrap items-center gap-inline-sm">
           {isEditing && prompt ? (
             <>
               <Button
@@ -854,7 +854,7 @@ function PromptEditorBody({
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-inline-sm">
           <Button
             type="button"
             variant="ghost"

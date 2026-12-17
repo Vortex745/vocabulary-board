@@ -12,16 +12,18 @@ import {
   motion,
   useReducedMotion,
 } from "motion/react";
-import type { TodoItem } from "@vocabulary-board/core";
+import type { TodoItem, TodoScope } from "@vocabulary-board/core";
 import {
   Button,
   Checkbox,
   EmptyState,
   IconButton,
   Input,
+  SegmentedControl,
   Skeleton,
 } from "@sakaniui/react";
 import {
+  IconAlertTriangle,
   IconArrowDown,
   IconArrowUp,
   IconChecklist,
@@ -32,30 +34,61 @@ import {
 import { cn } from "../../lib/cn";
 import { motionTokens } from "../../lib/motion-tokens";
 import {
+  classifyTodoDueDate,
+  describeTodoDueDate,
+  formatCompactTodoDate,
+  getCurrentLocalDate,
   isOptimisticTodoId,
   MAX_TODO_TITLE_LENGTH,
   sortTodos,
   swapTodoOrder,
 } from "../../lib/todo-helpers";
+import { TodoDatePicker } from "./TodoDatePicker";
 
 const MAX_ANIMATED_TODO_LAYOUT_ITEMS = 48;
+
+const SCOPE_LABEL: Record<TodoScope, string> = {
+  short: "短期待办",
+  long: "长期待办",
+};
 
 type TodoFocusIntent =
   | { kind: "checkbox"; id: string }
   | { kind: "move"; id: string; direction: "up" | "down" }
-  | { kind: "after-delete"; index: number }
-  | { kind: "after-clear" }
-  | { kind: "clear-button" };
+  | { kind: "after-delete"; scope: TodoScope; index: number }
+  | { kind: "after-clear"; scope: TodoScope }
+  | { kind: "clear-button"; scope: TodoScope };
+
+interface TodoGroup {
+  scope: TodoScope;
+  all: TodoItem[];
+  pending: TodoItem[];
+  completed: TodoItem[];
+  pendingIndexById: Map<string, number>;
+}
+
+function groupTodos(todos: readonly TodoItem[], scope: TodoScope): TodoGroup {
+  const all = todos.filter((item) => item.scope === scope);
+  const pending = all.filter((item) => !item.completed);
+  const completed = all.filter((item) => item.completed);
+  const pendingIndexById = new Map<string, number>();
+  pending.forEach((item, index) => pendingIndexById.set(item.id, index));
+  return { scope, all, pending, completed, pendingIndexById };
+}
 
 export interface TodoViewProps {
   todos: readonly TodoItem[];
   loading: boolean;
   busyIds: ReadonlySet<string>;
-  onCreate: (title: string) => Promise<boolean>;
+  onCreate: (
+    title: string,
+    scope: TodoScope,
+    dueDate: string | null,
+  ) => Promise<boolean>;
   onToggle: (todo: TodoItem, completed: boolean) => Promise<boolean>;
-  onMove: (orderedIds: string[]) => Promise<boolean>;
+  onMove: (scope: TodoScope, orderedIds: string[]) => Promise<boolean>;
   onDelete: (todo: TodoItem) => Promise<boolean>;
-  onClearCompleted: () => Promise<boolean>;
+  onClearCompleted: (scope: TodoScope) => Promise<boolean>;
   onEdit: (todo: TodoItem, trigger?: HTMLElement | null) => void;
 }
 
@@ -72,22 +105,10 @@ export function TodoView({
 }: TodoViewProps) {
   const reduced = useReducedMotion() ?? false;
   const sortedTodos = useMemo(() => sortTodos(todos), [todos]);
-  const pendingTodos = useMemo(
-    () => sortedTodos.filter((item) => !item.completed),
-    [sortedTodos],
-  );
-  const completedTodos = useMemo(
-    () => sortedTodos.filter((item) => item.completed),
-    [sortedTodos],
-  );
-  const pendingIndexById = useMemo(() => {
-    const map = new Map<string, number>();
-    pendingTodos.forEach((item, index) => map.set(item.id, index));
-    return map;
-  }, [pendingTodos]);
+  const [todayDate] = useState(() => getCurrentLocalDate());
 
   const inputRef = useRef<HTMLInputElement>(null);
-  const clearButtonRef = useRef<HTMLButtonElement>(null);
+  const clearButtonRefs = useRef(new Map<TodoScope, HTMLButtonElement>());
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const checkboxRefs = useRef(new Map<string, HTMLInputElement>());
   const focusSeqRef = useRef(0);
@@ -98,10 +119,12 @@ export function TodoView({
   } | null>(null);
 
   const [draft, setDraft] = useState("");
+  const [createScope, setCreateScope] = useState<TodoScope>("short");
+  const [createDueDate, setCreateDueDate] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const creatingRef = useRef(false);
   const clearingRef = useRef(false);
-  const [clearing, setClearing] = useState(false);
+  const [clearingScope, setClearingScope] = useState<TodoScope | null>(null);
 
   useEffect(() => {
     inputRef.current?.focus({ preventScroll: true });
@@ -128,7 +151,7 @@ export function TodoView({
       return;
     }
     if (intent.kind === "clear-button") {
-      focus(clearButtonRef.current);
+      focus(clearButtonRefs.current.get(intent.scope));
       return;
     }
     if (intent.kind === "move") {
@@ -167,9 +190,10 @@ export function TodoView({
         focus(inputRef.current);
         return;
       }
+      const group = groupTodos(sortedTodos, intent.scope);
       const target =
-        sortedTodos[Math.min(intent.index, sortedTodos.length - 1)] ??
-        sortedTodos[sortedTodos.length - 1];
+        group.all[Math.min(intent.index, group.all.length - 1)] ??
+        group.all[group.all.length - 1];
       if (target) {
         focus(checkboxRefs.current.get(target.id));
       } else {
@@ -178,7 +202,8 @@ export function TodoView({
       return;
     }
     if (intent.kind === "after-clear") {
-      const target = sortedTodos.find((item) => !item.completed);
+      const group = groupTodos(sortedTodos, intent.scope);
+      const target = group.pending[0];
       if (target) {
         focus(checkboxRefs.current.get(target.id));
       } else {
@@ -197,12 +222,15 @@ export function TodoView({
     if (!trimmed) {
       return;
     }
+    const dueDate = createScope === "short" ? createDueDate : null;
     creatingRef.current = true;
     setCreating(true);
     setDraft("");
     try {
-      const ok = await onCreate(trimmed);
-      if (!ok) {
+      const ok = await onCreate(trimmed, createScope, dueDate);
+      if (ok) {
+        setCreateDueDate(null);
+      } else {
         setDraft((prev) => (prev === "" ? trimmed : prev));
       }
     } catch {
@@ -232,17 +260,18 @@ export function TodoView({
     if (busyIds.has(todo.id)) {
       return;
     }
-    const index = pendingIndexById.get(todo.id);
+    const group = groupTodos(sortedTodos, todo.scope);
+    const index = group.pendingIndexById.get(todo.id);
     if (index === undefined) {
       return;
     }
-    const orderedIds = pendingTodos.map((item) => item.id);
+    const orderedIds = group.pending.map((item) => item.id);
     const nextIds = swapTodoOrder(orderedIds, index, direction);
     if (nextIds.every((id, idx) => id === orderedIds[idx])) {
       return;
     }
     requestFocus({ kind: "move", id: todo.id, direction });
-    const ok = await onMove(nextIds);
+    const ok = await onMove(todo.scope, nextIds);
     if (!ok) {
       requestFocus({ kind: "move", id: todo.id, direction });
     }
@@ -255,41 +284,64 @@ export function TodoView({
     if (busyIds.has(todo.id)) {
       return;
     }
-    const index = sortedTodos.findIndex((item) => item.id === todo.id);
-    requestFocus({ kind: "after-delete", index: index < 0 ? 0 : index });
+    const group = groupTodos(sortedTodos, todo.scope);
+    const index = group.all.findIndex((item) => item.id === todo.id);
+    requestFocus({
+      kind: "after-delete",
+      scope: todo.scope,
+      index: index < 0 ? 0 : index,
+    });
     const ok = await onDelete(todo);
     if (!ok) {
       requestFocus({ kind: "checkbox", id: todo.id });
     }
   };
 
-  const handleClearCompleted = async () => {
-    if (clearingRef.current || completedTodos.length === 0) {
+  const handleClearCompleted = async (scope: TodoScope) => {
+    const group = groupTodos(sortedTodos, scope);
+    if (clearingRef.current || group.completed.length === 0) {
       return;
     }
     clearingRef.current = true;
-    setClearing(true);
-    requestFocus({ kind: "after-clear" });
+    setClearingScope(scope);
+    requestFocus({ kind: "after-clear", scope });
     try {
-      const ok = await onClearCompleted();
+      const ok = await onClearCompleted(scope);
       if (!ok) {
-        requestFocus({ kind: "clear-button" });
+        requestFocus({ kind: "clear-button", scope });
       }
     } finally {
       clearingRef.current = false;
-      setClearing(false);
+      setClearingScope(null);
     }
   };
 
   const enableLayout =
     !reduced && sortedTodos.length <= MAX_ANIMATED_TODO_LAYOUT_ITEMS;
 
-  const renderTodoRow = (todo: TodoItem) => {
+  const renderTodoRow = (todo: TodoItem, group: TodoGroup) => {
     const optimistic = isOptimisticTodoId(todo.id);
-    const pendingIndex = pendingIndexById.get(todo.id);
+    const pendingIndex = group.pendingIndexById.get(todo.id);
     const isFirstPending = pendingIndex === 0;
-    const isLastPending = pendingIndex === pendingTodos.length - 1;
+    const isLastPending = pendingIndex === group.pending.length - 1;
     const busy = optimistic || busyIds.has(todo.id);
+    const hasDue = todo.scope === "short" && Boolean(todo.dueDate);
+    const dueState =
+      hasDue && todo.dueDate && !todo.completed
+        ? classifyTodoDueDate(todo.dueDate, todayDate)
+        : null;
+    const dueDescription =
+      hasDue && todo.dueDate
+        ? describeTodoDueDate(todo.dueDate, todayDate)
+        : "";
+    const dueTextColor =
+      todo.completed || !dueState
+        ? "text-muted-foreground/70"
+        : dueState === "overdue"
+          ? "font-medium text-destructive"
+          : dueState === "today"
+            ? "font-medium text-primary"
+            : "text-muted-foreground";
 
     return (
       <motion.div
@@ -309,7 +361,10 @@ export function TodoView({
             return;
           }
           const target = event.target;
-          if (target instanceof Element && target.closest("input, button, a, label")) {
+          if (
+            target instanceof Element &&
+            target.closest("input, button, a, label")
+          ) {
             return;
           }
           const trigger =
@@ -319,13 +374,13 @@ export function TodoView({
           onEdit(todo, trigger);
         }}
         className={cn(
-          "group flex flex-wrap items-start gap-x-2.5 gap-y-1 rounded-2xl border border-border bg-background px-3 py-2.5 sm:flex-nowrap sm:gap-x-3 sm:gap-y-0 sm:px-4",
+          "group flex flex-wrap items-center gap-x-inline-sm gap-y-stack-xs rounded-2xl border border-border bg-background px-inset-md py-inset-md sm:flex-nowrap sm:gap-x-inline-md sm:px-inset-lg",
           !optimistic && "cursor-pointer",
           !todo.completed && "hover:bg-card/60",
           reduced ? "" : "transition-colors duration-200",
         )}
       >
-        <div className="mt-0.5 shrink-0">
+        <div className="order-1 flex min-w-0 flex-1 items-center gap-inline-sm sm:gap-inline-md">
           <Checkbox
             ref={(element) => {
               if (element) {
@@ -349,36 +404,61 @@ export function TodoView({
                 : `标记完成 ${todo.title}`
             }
           />
+
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-inline-sm">
+              <p
+                className={cn(
+                  "min-w-0 truncate text-sm font-medium",
+                  todo.completed
+                    ? "text-muted-foreground line-through decoration-muted-foreground/60"
+                    : "text-foreground",
+                )}
+              >
+                {todo.title}
+              </p>
+            </div>
+            {todo.note ? (
+              <p
+                className={cn(
+                  "mt-stack-xs truncate text-xs",
+                  todo.completed
+                    ? "text-muted-foreground/70"
+                    : "text-muted-foreground",
+                )}
+              >
+                {todo.note}
+              </p>
+            ) : null}
+          </div>
         </div>
 
-        <div className="min-w-0 flex-1">
-          <p
+        {hasDue && todo.dueDate ? (
+          <span
+            title={dueDescription}
             className={cn(
-              "truncate text-sm font-medium",
-              todo.completed
-                ? "text-muted-foreground line-through decoration-muted-foreground/60"
-                : "text-foreground",
+              "order-2 inline-flex shrink-0 items-center gap-inline-xs text-xs tabular-nums sm:order-3",
+              dueTextColor,
             )}
           >
-            {todo.title}
-          </p>
-          {todo.note ? (
-            <p
-              className={cn(
-                "mt-0.5 truncate text-xs",
-                todo.completed
-                  ? "text-muted-foreground/70"
-                  : "text-muted-foreground",
-              )}
-            >
-              {todo.note}
-            </p>
-          ) : null}
-        </div>
+            {dueState === "overdue" ? (
+              <IconAlertTriangle size={13} aria-hidden="true" />
+            ) : dueState === "today" ? (
+              <span
+                className="size-1.5 rounded-full bg-primary"
+                aria-hidden="true"
+              />
+            ) : null}
+            <span aria-hidden="true">
+              {formatCompactTodoDate(todo.dueDate, todayDate)}
+            </span>
+            <span className="sr-only">{dueDescription}</span>
+          </span>
+        ) : null}
 
         <div
           className={cn(
-            "flex w-full shrink-0 items-center justify-end gap-0.5 transition-opacity duration-150 motion-reduce:transition-none sm:-my-1 sm:w-auto sm:justify-start",
+            "order-3 flex w-full shrink-0 items-center justify-end gap-inline-xs transition-opacity duration-150 motion-reduce:transition-none sm:order-2 sm:w-auto sm:justify-start",
             "sm:[@media(hover:hover)]:pointer-events-none sm:[@media(hover:hover)]:opacity-0",
             "sm:[@media(hover:hover)]:group-hover:pointer-events-auto sm:[@media(hover:hover)]:group-hover:opacity-100",
             "sm:[@media(hover:hover)]:group-focus-within:pointer-events-auto sm:[@media(hover:hover)]:group-focus-within:opacity-100",
@@ -430,37 +510,140 @@ export function TodoView({
     );
   };
 
+  const renderGroup = (group: TodoGroup) => {
+    const label = SCOPE_LABEL[group.scope];
+    return (
+      <section
+        key={group.scope}
+        aria-label={label}
+        className="min-w-0 space-y-stack-md"
+      >
+        <h3 className="font-display text-base font-medium tracking-tight text-foreground">
+          {label}
+        </h3>
+        {group.all.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-border px-inset-lg py-inset-lg text-sm text-muted-foreground">
+            {group.scope === "short"
+              ? "暂无短期待办，可在上方添加并设置日期。"
+              : "暂无长期待办，可在上方切换到长期后添加。"}
+          </p>
+        ) : (
+          <motion.div
+            role="list"
+            aria-label={`${label}列表`}
+            className="space-y-stack-sm"
+          >
+            {group.pending.map((todo) => renderTodoRow(todo, group))}
+            <AnimatePresence initial={false}>
+              {group.completed.length > 0 ? (
+                <motion.div
+                  key={`completed-header-${group.scope}`}
+                  role="presentation"
+                  layout={enableLayout ? "position" : false}
+                  initial={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={{
+                    duration: reduced
+                      ? motionTokens.duration.instant
+                      : motionTokens.duration.standard,
+                    ease: [...motionTokens.ease.enter],
+                  }}
+                  className="flex items-center justify-between gap-inline-sm px-inset-xs pb-inset-xs pt-inset-sm"
+                >
+                  <h4 className="text-xs font-medium text-muted-foreground">
+                    已完成
+                  </h4>
+                  <Button
+                    ref={(element) => {
+                      if (element) {
+                        clearButtonRefs.current.set(group.scope, element);
+                      } else {
+                        clearButtonRefs.current.delete(group.scope);
+                      }
+                    }}
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`清除${label}中的已完成`}
+                    disabled={clearingScope === group.scope}
+                    onClick={() => void handleClearCompleted(group.scope)}
+                  >
+                    清除已完成
+                  </Button>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+            {group.completed.map((todo) => renderTodoRow(todo, group))}
+          </motion.div>
+        )}
+      </section>
+    );
+  };
+
+  const shortGroup = groupTodos(sortedTodos, "short");
+  const longGroup = groupTodos(sortedTodos, "long");
+
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-5">
-      <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-section">
+      <div className="space-y-stack-lg">
         <h2 className="font-display text-xl font-medium tracking-tight text-foreground">
           待办
         </h2>
         <form
           onSubmit={(event) => void handleCreateSubmit(event)}
-          className="flex items-start gap-2"
+          className="space-y-stack-sm"
         >
-          <div className="min-w-0 flex-1">
-            <Input
-              ref={inputRef}
-              type="text"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="添加待办，回车保存"
-              aria-label="添加待办标题"
-              autoComplete="off"
-              maxLength={MAX_TODO_TITLE_LENGTH}
+          <div className="flex items-center gap-inline-sm">
+            <div className="min-w-0 flex-1">
+              <Input
+                ref={inputRef}
+                type="text"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder={
+                  createScope === "short"
+                    ? "添加短期待办，回车保存"
+                    : "添加长期待办，回车保存"
+                }
+                aria-label="添加待办标题"
+                autoComplete="off"
+                maxLength={MAX_TODO_TITLE_LENGTH}
+              />
+            </div>
+            <IconButton
+              type="submit"
+              icon={IconPlus}
+              variant="primary"
+              size="md"
+              aria-label="添加待办"
+              disabled={!draft.trim() || creating}
+              className="shrink-0"
             />
           </div>
-          <IconButton
-            type="submit"
-            icon={IconPlus}
-            variant="primary"
-            size="md"
-            aria-label="添加待办"
-            disabled={!draft.trim() || creating}
-            className="shrink-0"
-          />
+          <div className="flex flex-wrap items-center gap-inline-sm">
+            <div role="group" aria-label="新待办分组">
+              <SegmentedControl
+                options={[
+                  { value: "short", label: "短期" },
+                  { value: "long", label: "长期" },
+                ]}
+                value={createScope}
+                onChange={(next) => {
+                  setCreateScope(next as TodoScope);
+                  if (next === "long") {
+                    setCreateDueDate(null);
+                  }
+                }}
+              />
+            </div>
+            {createScope === "short" ? (
+              <TodoDatePicker
+                value={createDueDate}
+                onChange={setCreateDueDate}
+                disabled={creating}
+              />
+            ) : null}
+          </div>
         </form>
       </div>
 
@@ -468,7 +651,7 @@ export function TodoView({
         <div
           aria-busy="true"
           aria-label="正在加载待办"
-          className="space-y-2"
+          className="space-y-stack-sm"
         >
           {[0, 1, 2].map((item) => (
             <Skeleton key={item} variant="rect" height={46} />
@@ -483,43 +666,10 @@ export function TodoView({
         />
       ) : (
         <LayoutGroup id="todo-list">
-          <motion.div role="list" aria-label="待办列表" className="space-y-2">
-            {pendingTodos.map((todo) => renderTodoRow(todo))}
-            <AnimatePresence initial={false}>
-              {completedTodos.length > 0 ? (
-                <motion.div
-                  key="completed-header"
-                  role="presentation"
-                  layout={enableLayout ? "position" : false}
-                  initial={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                  transition={{
-                    duration: reduced
-                      ? motionTokens.duration.instant
-                      : motionTokens.duration.standard,
-                    ease: [...motionTokens.ease.enter],
-                  }}
-                  className="flex items-center justify-between gap-2 px-1 pb-0.5 pt-2"
-                >
-                  <h3 className="text-xs font-medium text-muted-foreground">
-                    已完成
-                  </h3>
-                  <Button
-                    ref={clearButtonRef}
-                    variant="ghost"
-                    size="sm"
-                    aria-label="清除已完成"
-                    disabled={clearing}
-                    onClick={() => void handleClearCompleted()}
-                  >
-                    清除已完成
-                  </Button>
-                </motion.div>
-              ) : null}
-            </AnimatePresence>
-            {completedTodos.map((todo) => renderTodoRow(todo))}
-          </motion.div>
+          <div className="space-y-section">
+            {renderGroup(shortGroup)}
+            {renderGroup(longGroup)}
+          </div>
         </LayoutGroup>
       )}
     </div>
